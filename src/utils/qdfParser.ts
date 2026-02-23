@@ -1,4 +1,5 @@
-import { Design, Tube, Connector, COLOR_MAP } from './types'
+import type { Design, Tube, Connector } from './types'
+import { COLOR_MAP } from './types'
 
 let idCounter = 0
 const nextId = (prefix: string) => `${prefix}_${idCounter++}`
@@ -64,7 +65,7 @@ export function parseQDF(text: string): Design {
     }
   }
 
-  return { tubes, connectors }
+  return { tubes, connectors, panels: [] }
 }
 
 export function designToQDF(design: Design): string {

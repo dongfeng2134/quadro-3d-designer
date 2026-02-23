@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { TubeColor, TubeLength } from '../utils/types'
+import type { TubeColor, TubeLength, SelectedColor } from '../utils/types'
 import { TUBE_LENGTHS, COLOR_HEX } from '../utils/types'
 import { parseQDF, designToQDF } from '../utils/qdfParser'
 import { useDesign } from '../store/designStore'
@@ -38,6 +38,12 @@ export default function Toolbar() {
 
   const handleDelete = () => dispatch({ type: 'DELETE_SELECTED' })
 
+  const handleClear = () => {
+    if (window.confirm('Clear all? This cannot be undone.')) {
+      dispatch({ type: 'CLEAR' })
+    }
+  }
+
   return (
     <div className="w-56 bg-gray-900 text-white p-4 flex flex-col gap-4 overflow-y-auto border-r border-gray-800">
       <h1 className="text-lg font-bold tracking-tight">QUADRO Designer</h1>
@@ -56,6 +62,15 @@ export default function Toolbar() {
               }}
             />
           ))}
+          <button
+            onClick={() => dispatch({ type: 'SET_COLOR', color: 'random' })}
+            className="w-8 h-8 rounded-md border-2 transition-all cursor-pointer text-[10px] font-bold"
+            style={{
+              background: 'conic-gradient(#e53e3e, #ecc94b, #38a169, #3182ce, #e53e3e)',
+              borderColor: state.selectedColor === 'random' ? '#fff' : 'transparent',
+              transform: state.selectedColor === 'random' ? 'scale(1.15)' : 'scale(1)',
+            }}
+          />
         </div>
       </Section>
 
@@ -77,43 +92,29 @@ export default function Toolbar() {
         </div>
       </Section>
 
-      <Section title="Room">
-        <div className="flex items-center gap-2 mb-2">
+      {state.selectedId && state.design.tubes.some(t => t.id === state.selectedId) && (
+        <div className="flex flex-col gap-1">
           <button
-            onClick={() => dispatch({ type: 'TOGGLE_ROOM' })}
-            className={`text-xs px-3 py-1 rounded cursor-pointer ${state.showRoom ? 'bg-blue-600' : 'bg-gray-800'}`}
+            onClick={() => dispatch({ type: 'ADD_PANEL', tubeId: state.selectedId! })}
+            className="bg-amber-800 hover:bg-amber-700 text-white text-sm py-2 rounded transition-colors cursor-pointer"
           >
-            {state.showRoom ? 'Hide' : 'Show'}
+            {state.panelFirstTube ? 'Select 2nd Tube' : 'Add Panel'}
+          </button>
+          <button
+            onClick={handleDelete}
+            className="bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+          >
+          Delete Selected
           </button>
         </div>
-        {state.showRoom && (
-          <div className="flex flex-col gap-1">
-            {(['W', 'H', 'D'] as const).map((label, i) => (
-              <div key={label} className="flex items-center gap-2 text-xs">
-                <span className="w-4 text-gray-400">{label}</span>
-                <input
-                  type="number"
-                  value={state.roomSize[i]}
-                  onChange={e => {
-                    const s = [...state.roomSize] as [number, number, number]
-                    s[i] = Number(e.target.value) || 0
-                    dispatch({ type: 'SET_ROOM', size: s })
-                  }}
-                  className="flex-1 bg-gray-800 rounded px-2 py-1 text-white w-full"
-                />
-                <span className="text-gray-500">cm</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
+      )}
 
-      {state.selectedId && (
+      {state.selectedId && state.design.panels.some(p => p.id === state.selectedId) && (
         <button
           onClick={handleDelete}
           className="bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
         >
-          Delete Selected
+          Delete Panel
         </button>
       )}
 
@@ -125,6 +126,12 @@ export default function Toolbar() {
             <Btn onClick={handleExport}>Export QDF</Btn>
             <Btn onClick={handleSave}>Save</Btn>
             <Btn onClick={handleLoad}>Load</Btn>
+            <button
+              onClick={handleClear}
+              className="text-xs bg-red-900 hover:bg-red-700 text-red-300 py-1.5 px-3 rounded transition-colors cursor-pointer text-left"
+            >
+              Clear All
+            </button>
           </div>
         </Section>
       </div>

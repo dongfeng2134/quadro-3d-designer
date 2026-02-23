@@ -1,6 +1,7 @@
 export type TubeColor = 'red' | 'green' | 'blue' | 'yellow'
+export type SelectedColor = TubeColor | 'random'
 
-export const TUBE_LENGTHS = [10, 15, 20, 25, 35, 75] as const
+export const TUBE_LENGTHS = [15, 25, 35] as const
 export type TubeLength = (typeof TUBE_LENGTHS)[number]
 
 export const COLOR_MAP: Record<number, TubeColor> = {
@@ -45,12 +46,21 @@ export interface Connector {
   id2: number
 }
 
+export interface Panel {
+  id: string
+  corners: [[number, number, number], [number, number, number], [number, number, number], [number, number, number]]
+  color: string
+}
+
 export interface Design {
   tubes: Tube[]
   connectors: Connector[]
+  panels: Panel[]
 }
 
 export const SCALE = 0.001 // QDF units to scene units (1 unit = 0.1cm, so 1000 = 1m in scene)
+
+export const CONNECTOR_SIZE = 5 // connector is 5cm, adds to tube span
 
 export function computeTubeEndpoint(
   pos: [number, number, number],
@@ -65,5 +75,21 @@ export function computeTubeEndpoint(
     pos[0] + nx * lengthUnits,
     pos[1] + ny * lengthUnits,
     pos[2] + nz * lengthUnits,
+  ]
+}
+
+export function computeNextConnectorPos(
+  pos: [number, number, number],
+  dir: [number, number, number, number],
+  lengthCm: number,
+): [number, number, number] {
+  const spanUnits = (lengthCm + CONNECTOR_SIZE) * 10
+  const mag = Math.sqrt(dir[0] ** 2 + dir[1] ** 2 + dir[2] ** 2)
+  if (mag === 0) return [...pos]
+  const nx = dir[0] / mag, ny = dir[1] / mag, nz = dir[2] / mag
+  return [
+    pos[0] + nx * spanUnits,
+    pos[1] + ny * spanUnits,
+    pos[2] + nz * spanUnits,
   ]
 }
