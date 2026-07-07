@@ -1,13 +1,17 @@
-import { useRef, useCallback, useMemo } from 'react'
+import { useRef, useCallback, useMemo, useEffect, Suspense } from 'react'
 import * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, Grid, GizmoHelper, GizmoViewport } from '@react-three/drei'
+import { OrbitControls, Grid, GizmoHelper, GizmoViewport, Environment } from '@react-three/drei'
 import TubeMesh from './Tube'
 import ConnectorMesh from './Connector'
 import DeleteButton from './DeleteButton'
 import PanelMesh from './Panel'
+import SlideMesh from './Slide'
+import CornerMesh from './Corner'
+import BridgeMesh from './Bridge'
+import SafeBoundary from './SafeBoundary'
 import { useDesign } from '../store/designStore'
-import { SCALE, CONNECTOR_SIZE, computeTubeEndpoint } from '../utils/types'
+import { SCALE, tubeFarConnector } from '../utils/types'
 
 function Controls({ controlsRef }: { controlsRef: React.RefObject<any> }) {
   return <OrbitControls ref={controlsRef} makeDefault enableDamping dampingFactor={0.1} />
@@ -22,7 +26,7 @@ export default function Scene() {
     if (!state.selectedId) return null
     const tube = state.design.tubes.find(t => t.id === state.selectedId)
     if (tube) {
-      const end = computeTubeEndpoint(tube.position, tube.direction, tube.length + CONNECTOR_SIZE)
+      const end = tubeFarConnector(tube)
       return new THREE.Vector3(
         (tube.position[0] + end[0]) * 0.5 * SCALE,
         (tube.position[1] + end[1]) * 0.5 * SCALE,
@@ -52,21 +56,62 @@ export default function Scene() {
     }
   }, [selectedPos])
 
-  const handleZoom = (factor: number) => {
-    const canvas = canvasRef.current?.querySelector('canvas')
-    if (canvas) {
-      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: factor, bubbles: true }))
+  // One fixed zoom step — used by both the +/- buttons and one wheel notch.
+  const ZOOM_FACTOR = 0.93
+  const zoomStep = useCallback((inward: boolean) => {
+    const controls = controlsRef.current
+    if (!controls) return
+    const cam = controls.object as THREE.PerspectiveCamera
+    const target = controls.target as THREE.Vector3
+    const offset = cam.position.clone().sub(target)
+    let dist = offset.length() * (inward ? ZOOM_FACTOR : 1 / ZOOM_FACTOR)
+    const min = controls.minDistance || 0.05
+    const max = controls.maxDistance || Infinity
+    dist = Math.max(min, Math.min(max, dist))
+    offset.setLength(dist)
+    cam.position.copy(target).add(offset)
+    controls.update()
+  }, [])
+
+  // Take over the wheel. Many devices fire several 'wheel' events per physical
+  // notch (smooth scroll), so accumulate the (deltaMode-normalized) delta and
+  // emit one step per NOTCH worth of scrolling — independent of device.
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el) return
+    const NOTCH = 100 // ~one mouse-wheel notch in pixels
+    let accum = 0
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      let d = e.deltaY
+      if (e.deltaMode === 1) d *= 16        // lines → px
+      else if (e.deltaMode === 2) d *= 100  // pages → px
+      accum += d
+      while (Math.abs(accum) >= NOTCH) {
+        zoomStep(accum < 0)
+        accum -= Math.sign(accum) * NOTCH
+      }
     }
-  }
+    el.addEventListener('wheel', onWheel, { passive: false, capture: true })
+    return () => el.removeEventListener('wheel', onWheel, { capture: true } as EventListenerOptions)
+  }, [zoomStep])
+
+  const handleZoom = (inward: boolean) => zoomStep(inward)
 
   return (
-    <div className="flex-1 relative" ref={canvasRef}>
+    <div className="order-1 md:order-2 flex-1 min-h-0 min-w-0 relative" ref={canvasRef}>
       <Canvas
         camera={{ position: [2, 1.5, 2], fov: 50 }}
         onPointerMissed={() => dispatch({ type: 'SELECT', id: null })}
       >
         <color attach="background" args={['#e8e8ec']} />
         <ambientLight intensity={0.6} />
+        <SafeBoundary>
+          <Suspense fallback={null}>
+            <Environment preset="city" background={false} />
+          </Suspense>
+        </SafeBoundary>
         <directionalLight position={[5, 8, 5]} intensity={1} />
         <directionalLight position={[-3, 4, -3]} intensity={0.4} />
 
@@ -83,8 +128,19 @@ export default function Scene() {
         />
 
         {state.design.tubes.map(t => <TubeMesh key={t.id} tube={t} />)}
-        {state.design.connectors.map(c => <ConnectorMesh key={c.id} connector={c} />)}
+        {state.design.connectors.map(c => {
+          const pk = (p: [number, number, number]) => p.map(v => Math.round(v)).join(',')
+          const key = pk(c.position)
+          const connected = state.design.tubes.filter(t => {
+            const end = tubeFarConnector(t)
+            return pk(t.position) === key || pk(end) === key
+          })
+          return <ConnectorMesh key={c.id} connector={c} connectedTubes={connected} />
+        })}
         {state.design.panels.map(p => <PanelMesh key={p.id} panel={p} />)}
+        {state.design.slides.map(s => <SlideMesh key={s.id} slide={s} />)}
+        {(state.design.corners ?? []).map(k => <CornerMesh key={k.id} corner={k} />)}
+        {(state.design.bridges ?? []).map(b => <BridgeMesh key={b.id} bridge={b} />)}
 
         <DeleteButton />
         <Controls controlsRef={controlsRef} />
@@ -96,13 +152,13 @@ export default function Scene() {
 
       <div className="absolute bottom-4 right-4 flex flex-col gap-1">
         <button
-          onClick={() => handleZoom(-200)}
+          onClick={() => handleZoom(true)}
           className="w-9 h-9 bg-gray-800/80 hover:bg-gray-700 text-white rounded-lg text-lg flex items-center justify-center backdrop-blur cursor-pointer transition-colors"
         >
           +
         </button>
         <button
-          onClick={() => handleZoom(200)}
+          onClick={() => handleZoom(false)}
           className="w-9 h-9 bg-gray-800/80 hover:bg-gray-700 text-white rounded-lg text-lg flex items-center justify-center backdrop-blur cursor-pointer transition-colors"
         >
           −

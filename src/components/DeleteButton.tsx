@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react'
-import * as THREE from 'three'
 import { Html } from '@react-three/drei'
-import { SCALE, CONNECTOR_SIZE, computeTubeEndpoint } from '../utils/types'
+import { SCALE, tubeFarConnector } from '../utils/types'
 import { useDesign } from '../store/designStore'
 
 export default function DeleteButton() {
@@ -13,7 +12,7 @@ export default function DeleteButton() {
 
     const tube = state.design.tubes.find(t => t.id === state.selectedId)
     if (tube) {
-      const end = computeTubeEndpoint(tube.position, tube.direction, tube.length + CONNECTOR_SIZE)
+      const end = tubeFarConnector(tube)
       return [
         (tube.position[0] + end[0]) * 0.5 * SCALE,
         (tube.position[1] + end[1]) * 0.5 * SCALE,

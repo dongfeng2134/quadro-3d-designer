@@ -1,54 +1,103 @@
 import { useRef } from 'react'
-import type { TubeColor, TubeLength, SelectedColor } from '../utils/types'
-import { TUBE_LENGTHS, COLOR_HEX } from '../utils/types'
-import { parseQDF, designToQDF } from '../utils/qdfParser'
+import type { TubeColor, TubeLength, PanelMaterial } from '../utils/types'
+import { TUBE_LENGTHS, COLOR_HEX, tubeFarConnector } from '../utils/types'
+import { parseQDF, designToQDFResult } from '../utils/qdfParser'
 import { useDesign } from '../store/designStore'
+import { useI18n } from '../i18n'
+import FileSync from './FileSync'
 
 const COLORS: TubeColor[] = ['red', 'green', 'blue', 'yellow']
+const MATERIALS: { key: PanelMaterial; labelKey: string }[] = [
+  { key: 'solid', labelKey: 'mat.solid' },
+  { key: 'glass', labelKey: 'mat.glass' },
+  { key: 'net', labelKey: 'mat.net' },
+  { key: 'climb', labelKey: 'mat.climb' },
+  { key: 'mirror', labelKey: 'mat.mirror' },
+  { key: 'rainbow', labelKey: 'mat.rainbow' },
+  { key: 'trampoline', labelKey: 'mat.trampoline' },
+]
 
 export default function Toolbar() {
   const { state, dispatch } = useDesign()
+  const { t, lang, setLang } = useI18n()
   const fileRef = useRef<HTMLInputElement>(null)
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
     file.text().then(text => {
-      dispatch({ type: 'SET_DESIGN', design: parseQDF(text) })
+      const trimmed = text.trim()
+      // Detect by content (robust on Android, where the file name / extension is
+      // not always preserved and .qdf files may arrive without an extension).
+      const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[') || file.name.toLowerCase().endsWith('.json')
+      const design = looksJson ? JSON.parse(trimmed) : parseQDF(text)
+      if (!design || typeof design !== 'object') throw new Error(t('toast.badFormat'))
+      dispatch({ type: 'SET_DESIGN', design })
+      dispatch({ type: 'SET_TOAST', message: t('toast.imported', { name: file.name }) })
+    }).catch((err: unknown) => {
+      dispatch({ type: 'SET_TOAST', message: t('toast.importFailed', { err: err instanceof Error ? err.message : t('toast.readError') }) })
     })
     e.target.value = ''
   }
 
   const handleExport = () => {
-    const blob = new Blob([designToQDF(state.design)], { type: 'text/plain' })
+    const { text, skipped } = designToQDFResult(state.design)
+    const blob = new Blob([text], { type: 'text/plain' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = 'design.qdf'
     a.click()
+    const dropped: string[] = []
+    if (skipped > 0) dropped.push(t('drop.tubes', { n: skipped }))
+    if (state.design.panels.length > 0) dropped.push(t('drop.panels', { n: state.design.panels.length }))
+    if (state.design.slides.length > 0) dropped.push(t('drop.slides', { n: state.design.slides.length }))
+    if (dropped.length > 0) {
+      dispatch({ type: 'SET_TOAST', message: t('toast.qdfDropped', { items: dropped.join(', ') }) })
+    }
   }
 
-  const handleSave = () => {
-    localStorage.setItem('quadro-design', JSON.stringify(state.design))
-  }
-
-  const handleLoad = () => {
-    const data = localStorage.getItem('quadro-design')
-    if (data) dispatch({ type: 'SET_DESIGN', design: JSON.parse(data) })
+  const handleExportJSON = () => {
+    const blob = new Blob([JSON.stringify(state.design, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'design.json'
+    a.click()
   }
 
   const handleDelete = () => dispatch({ type: 'DELETE_SELECTED' })
 
   const handleClear = () => {
-    if (window.confirm('Clear all? This cannot be undone.')) {
+    if (window.confirm(t('confirm.clearAll'))) {
       dispatch({ type: 'CLEAR' })
     }
   }
 
-  return (
-    <div className="w-56 bg-gray-900 text-white p-4 flex flex-col gap-4 overflow-y-auto border-r border-gray-800">
-      <h1 className="text-lg font-bold tracking-tight">QUADRO Designer</h1>
+  // a 45° corner can only be added at an endpoint: a connector with exactly one
+  // tube and no corner already attached
+  const pk = (p: [number, number, number]) => p.map(v => Math.round(v)).join(',')
+  const selConn = state.selectedId ? state.design.connectors.find(c => c.id === state.selectedId) : null
+  const isEndpoint = (() => {
+    if (!selConn) return false
+    const here = pk(selConn.position)
+    const tubeCount = state.design.tubes.filter(t => pk(t.position) === here || pk(tubeFarConnector(t)) === here).length
+    const bent = state.design.corners.some(cn => pk(cn.jointPos) === here)
+    return tubeCount === 1 && !bent
+  })()
 
-      <Section title="Color">
+  return (
+    <div className="order-3 md:order-1 w-full md:w-56 max-h-[42vh] md:max-h-none bg-gray-900 text-white p-4 flex flex-col gap-4 overflow-y-auto border-t md:border-t-0 md:border-r border-gray-800 flex-shrink-0">
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-bold tracking-tight">{t('app.title')}</h1>
+        <button
+          onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
+          className="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-1 rounded transition-colors cursor-pointer flex-shrink-0"
+          title="Switch language / 切换语言"
+        >
+          {lang === 'zh' ? 'EN' : '中文'}
+        </button>
+      </div>
+
+      <Section title={t('section.color')}>
         <div className="flex gap-2">
           {COLORS.map(c => (
             <button
@@ -74,7 +123,7 @@ export default function Toolbar() {
         </div>
       </Section>
 
-      <Section title="Tube Length">
+      <Section title={t('section.tubeLength')}>
         <div className="grid grid-cols-3 gap-1">
           {TUBE_LENGTHS.map(l => (
             <button
@@ -92,45 +141,245 @@ export default function Toolbar() {
         </div>
       </Section>
 
+      {state.selectedId && state.design.connectors.some(c => c.id === state.selectedId) && (
+        <Section title={t('section.connector')}>
+          {isEndpoint && (
+            <button
+              onClick={() => dispatch({ type: 'TOGGLE_DIAGONAL' })}
+              className={`w-full text-xs py-2 rounded transition-colors cursor-pointer ${
+                state.diagonal ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+              }`}
+            >
+              {state.diagonal ? t('btn.pickDirection') : t('btn.add45')}
+            </button>
+          )}
+          <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer mt-2">
+            <input
+              type="checkbox"
+              checked={state.curved}
+              onChange={() => dispatch({ type: 'TOGGLE_CURVED' })}
+              className="accent-blue-500"
+            />
+            {t('label.curved')}
+          </label>
+        </Section>
+      )}
+
+      {state.selectedIds.length > 1 && (
+        <Section title={t('section.selected', { n: state.selectedIds.length })}>
+          <button
+            onClick={handleDelete}
+            className="w-full bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+          >
+            {t('btn.deleteItems', { n: state.selectedIds.length })}
+          </button>
+        </Section>
+      )}
+
       {state.selectedId && state.design.tubes.some(t => t.id === state.selectedId) && (
-        <div className="flex flex-col gap-1">
+        <Section title={t('section.editTube')}>
+          <div className="flex gap-2 mb-2">
+            {COLORS.map(c => (
+              <button
+                key={c}
+                onClick={() => dispatch({ type: 'EDIT_TUBE_COLOR', tubeId: state.selectedId!, color: c })}
+                className="w-7 h-7 rounded-md border-2 transition-all cursor-pointer"
+                style={{
+                  backgroundColor: COLOR_HEX[c],
+                  borderColor: state.design.tubes.find(t => t.id === state.selectedId)?.color === c ? '#fff' : 'transparent',
+                }}
+              />
+            ))}
+          </div>
+          {state.design.tubes.find(t => t.id === state.selectedId)?.curved && (
+            <div className="flex gap-1 mb-2">
+              <button
+                onClick={() => dispatch({ type: 'ROTATE_CURVE', tubeId: state.selectedId!, direction: -1 })}
+                className="flex-1 bg-gray-700 hover:bg-gray-600 text-white text-sm py-1.5 rounded transition-colors cursor-pointer"
+              >
+                {t('btn.rotateLeft')}
+              </button>
+              <button
+                onClick={() => dispatch({ type: 'ROTATE_CURVE', tubeId: state.selectedId!, direction: 1 })}
+                className="flex-1 bg-gray-700 hover:bg-gray-600 text-white text-sm py-1.5 rounded transition-colors cursor-pointer"
+              >
+                {t('btn.rotateRight')}
+              </button>
+            </div>
+          )}
           <button
             onClick={() => dispatch({ type: 'ADD_PANEL', tubeId: state.selectedId! })}
-            className="bg-amber-800 hover:bg-amber-700 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+            className="w-full bg-amber-800 hover:bg-amber-700 text-white text-sm py-2 rounded transition-colors cursor-pointer mb-1"
           >
-            {state.panelFirstTube ? 'Select 2nd Tube' : 'Add Panel'}
+            {state.panelFirstTube ? t('btn.select2ndTube') : t('btn.addPanel')}
+          </button>
+          <button
+            onClick={() => dispatch({ type: 'ADD_SLIDE', tubeId: state.selectedId! })}
+            className="w-full bg-teal-800 hover:bg-teal-700 text-white text-sm py-2 rounded transition-colors cursor-pointer mb-1"
+          >
+            {state.slideFirstTube ? t('btn.selectVerticalTube') : t('btn.addSlide')}
+          </button>
+          <button
+            onClick={() => dispatch({ type: 'ADD_BRIDGE', tubeId: state.selectedId! })}
+            className="w-full bg-amber-900 hover:bg-amber-800 text-white text-sm py-2 rounded transition-colors cursor-pointer mb-1"
+          >
+            {state.bridgeFirstTube ? t('btn.selectParallelTube') : t('btn.addBridge')}
           </button>
           <button
             onClick={handleDelete}
-            className="bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+            className="w-full bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
           >
-          Delete Selected
+            {t('btn.deleteTube')}
           </button>
-        </div>
+        </Section>
+      )}
+
+      {state.selectedId && state.design.corners.some(k => k.id === state.selectedId) && (
+        <Section title={t('section.editCorner')}>
+          <button
+            onClick={() => dispatch({ type: 'FLIP_CORNER', cornerId: state.selectedId! })}
+            className="w-full bg-gray-700 hover:bg-gray-600 text-white text-sm py-2 rounded transition-colors cursor-pointer mb-1"
+          >
+            {t('btn.flipDirection')}
+          </button>
+          <button
+            onClick={handleDelete}
+            className="w-full bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+          >
+            {t('btn.deleteCorner')}
+          </button>
+        </Section>
+      )}
+
+      {state.selectedId && state.design.slides.some(s => s.id === state.selectedId) && (
+        <Section title={t('section.editSlide')}>
+          <div className="flex gap-2 mb-2">
+            {COLORS.map(c => (
+              <button
+                key={c}
+                onClick={() => dispatch({ type: 'EDIT_SLIDE_COLOR', slideId: state.selectedId!, color: COLOR_HEX[c] })}
+                className="w-7 h-7 rounded-md border-2 transition-all cursor-pointer"
+                style={{
+                  backgroundColor: COLOR_HEX[c],
+                  borderColor: state.design.slides.find(s => s.id === state.selectedId)?.color === COLOR_HEX[c] ? '#fff' : 'transparent',
+                }}
+              />
+            ))}
+          </div>
+          <button
+            onClick={() => dispatch({ type: 'FLIP_SLIDE', slideId: state.selectedId! })}
+            className="w-full bg-gray-700 hover:bg-gray-600 text-white text-sm py-2 rounded transition-colors cursor-pointer mb-1"
+          >
+            {t('btn.flipDirection')}
+          </button>
+          <button
+            onClick={handleDelete}
+            className="w-full bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+          >
+            {t('btn.deleteSlide')}
+          </button>
+        </Section>
+      )}
+
+      {state.selectedId && state.design.bridges.some(b => b.id === state.selectedId) && (
+        <Section title={t('section.editBridge')}>
+          <div className="flex gap-2 mb-2">
+            {COLORS.map(c => (
+              <button
+                key={c}
+                onClick={() => dispatch({ type: 'EDIT_BRIDGE_COLOR', bridgeId: state.selectedId!, color: COLOR_HEX[c] })}
+                className="w-7 h-7 rounded-md border-2 transition-all cursor-pointer"
+                style={{
+                  backgroundColor: COLOR_HEX[c],
+                  borderColor: state.design.bridges.find(b => b.id === state.selectedId)?.color === COLOR_HEX[c] ? '#fff' : 'transparent',
+                }}
+              />
+            ))}
+          </div>
+          <button
+            onClick={handleDelete}
+            className="w-full bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+          >
+            {t('btn.deleteBridge')}
+          </button>
+        </Section>
       )}
 
       {state.selectedId && state.design.panels.some(p => p.id === state.selectedId) && (
-        <button
-          onClick={handleDelete}
-          className="bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
-        >
-          Delete Panel
-        </button>
+        <Section title={t('section.editPanel')}>
+          <div className="flex gap-2 mb-2">
+            {COLORS.map(c => (
+              <button
+                key={c}
+                onClick={() => dispatch({ type: 'EDIT_PANEL_COLOR', panelId: state.selectedId!, color: COLOR_HEX[c] })}
+                className="w-7 h-7 rounded-md border-2 transition-all cursor-pointer"
+                style={{
+                  backgroundColor: COLOR_HEX[c],
+                  borderColor: state.design.panels.find(p => p.id === state.selectedId)?.color === COLOR_HEX[c] ? '#fff' : 'transparent',
+                }}
+              />
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-1 mb-2">
+            {MATERIALS.map(m => {
+              const cur = state.design.panels.find(p => p.id === state.selectedId)?.material || 'solid'
+              return (
+                <button
+                  key={m.key}
+                  onClick={() => dispatch({ type: 'SET_PANEL_MATERIAL', panelId: state.selectedId!, material: m.key })}
+                  className={`text-xs py-1.5 rounded transition-colors cursor-pointer ${
+                    cur === m.key ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                  }`}
+                >
+                  {t(m.labelKey)}
+                </button>
+              )
+            })}
+          </div>
+          {state.design.panels.find(p => p.id === state.selectedId)?.material === 'rainbow' && (
+            <button
+              onClick={() => dispatch({ type: 'TOGGLE_RAINBOW_DIR', panelId: state.selectedId! })}
+              className="w-full bg-gray-700 hover:bg-gray-600 text-white text-sm py-2 rounded transition-colors cursor-pointer mb-1"
+            >
+              {t('label.stripes', { dir: state.design.panels.find(p => p.id === state.selectedId)?.rainbowVertical ? t('stripes.vertical') : t('stripes.horizontal') })}
+            </button>
+          )}
+          <button
+            onClick={() => dispatch({ type: 'FLIP_PANEL', panelId: state.selectedId! })}
+            className="w-full bg-gray-700 hover:bg-gray-600 text-white text-sm py-2 rounded transition-colors cursor-pointer mb-1"
+          >
+            {t('btn.flipSide')}
+          </button>
+          <button
+            onClick={handleDelete}
+            className="w-full bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
+          >
+            {t('btn.deletePanel')}
+          </button>
+        </Section>
       )}
 
       <div className="mt-auto flex flex-col gap-2">
-        <Section title="File">
+        <FileSync />
+        <Section title={t('section.file')}>
           <div className="flex flex-col gap-1">
-            <input ref={fileRef} type="file" accept=".qdf" onChange={handleImport} className="hidden" />
-            <Btn onClick={() => fileRef.current?.click()}>Import QDF</Btn>
-            <Btn onClick={handleExport}>Export QDF</Btn>
-            <Btn onClick={handleSave}>Save</Btn>
-            <Btn onClick={handleLoad}>Load</Btn>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".qdf,.json,application/json,text/plain,*/*"
+              onChange={handleImport}
+              style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden', pointerEvents: 'none' }}
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+            <Btn onClick={() => { if (fileRef.current) { fileRef.current.value = ''; fileRef.current.click() } }}>{t('btn.import')}</Btn>
+            <Btn onClick={handleExport}>{t('btn.exportQdf')}</Btn>
+            <Btn onClick={handleExportJSON}>{t('btn.exportJson')}</Btn>
             <button
               onClick={handleClear}
               className="text-xs bg-red-900 hover:bg-red-700 text-red-300 py-1.5 px-3 rounded transition-colors cursor-pointer text-left"
             >
-              Clear All
+              {t('btn.clearAll')}
             </button>
           </div>
         </Section>
