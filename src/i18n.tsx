@@ -186,7 +186,7 @@ const zh: Dict = {
   'conn.3T': '3 通 T 型',
   'conn.3corner': '3 通角',
   'conn.4cross': '4 通十字',
-  'conn.4Tcross': '4 通 T 十字',
+  'conn.4Tcross': '4 通 T 型',
   'conn.4corner': '4 通角',
   'conn.5way': '5 通',
   'conn.6way': '6 通',
