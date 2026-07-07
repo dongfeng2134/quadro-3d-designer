@@ -22,3 +22,14 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# macOS metadata
+._*
+
+# scratch & trash
+temp/
+.zfs-boost-trash-*
+
+# Azure Static Web Apps CLI
+.deployment
+.env
