@@ -85,9 +85,12 @@ export default function Toolbar() {
   })()
 
   return (
-    <div className="order-3 md:order-1 w-full md:w-56 max-h-[42vh] md:max-h-none bg-gray-900 text-white p-4 flex flex-col gap-4 overflow-y-auto border-t md:border-t-0 md:border-r border-gray-800 flex-shrink-0">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold tracking-tight">{t('app.title')}</h1>
+    <div className="order-2 md:order-1 w-full md:w-56 max-h-[45vh] md:max-h-none bg-gray-900 text-white p-4 flex flex-col gap-4 overflow-y-auto border-t md:border-t-0 md:border-r border-gray-800 flex-shrink-0">
+      <div className="flex items-start justify-between gap-2">
+        <h1 className="text-base font-bold tracking-tight leading-tight">
+          QUADRO<br />
+          <span className="text-gray-300 font-semibold">{t('app.subtitle')}</span>
+        </h1>
         <button
           onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
           className="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-1 rounded transition-colors cursor-pointer flex-shrink-0"

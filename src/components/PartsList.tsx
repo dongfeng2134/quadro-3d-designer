@@ -102,7 +102,10 @@ export default function PartsList() {
   const { t } = useI18n()
   const { tubes, connectors, panels } = state.design
   const corners = state.design.corners ?? []
-  const [collapsed, setCollapsed] = useState(false)
+  // Default collapsed on small screens so the 3D scene gets the space.
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+  )
 
   const { tubeGroups, connShapes, panelGroups, tubeIds, connIdsByShape, panelIds, cornerCount, cornerIds } = useMemo(() => {
     // Tubes: group by length, then by color
@@ -203,7 +206,7 @@ export default function PartsList() {
   if (total === 0) return null
 
   return (
-    <div className={`order-2 md:order-3 w-full ${collapsed ? '' : 'md:w-56'} bg-gray-900 text-white overflow-y-auto border-t md:border-t-0 md:border-l border-gray-800 flex-shrink-0 ${collapsed ? '' : 'max-h-[35vh] md:max-h-none'}`}>
+    <div className={`order-3 md:order-3 w-full md:w-56 bg-gray-900 text-white overflow-y-auto border-t md:border-t-0 md:border-l border-gray-800 flex-shrink-0 ${collapsed ? '' : 'max-h-[45vh] md:max-h-none'}`}>
       <button
         onClick={() => setCollapsed(c => !c)}
         className="w-full flex items-center justify-between p-3 md:p-4 text-[10px] uppercase tracking-wider text-gray-500 hover:text-gray-300 cursor-pointer"

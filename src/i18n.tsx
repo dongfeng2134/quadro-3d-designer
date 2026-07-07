@@ -8,6 +8,7 @@ type Dict = Record<string, string>
 
 const en: Dict = {
   'app.title': 'QUADRO Designer',
+  'app.subtitle': 'Designer',
 
   // toolbar sections
   'section.color': 'Color',
@@ -111,6 +112,7 @@ const en: Dict = {
 
 const zh: Dict = {
   'app.title': 'QUADRO 攀爬架设计器',
+  'app.subtitle': '攀爬架设计器',
 
   'section.color': '颜色',
   'section.tubeLength': '管子长度',
