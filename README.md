@@ -8,7 +8,7 @@ A browser-based 3D designer for [QUADRO](https://www.quadro.com/) climbing-frame
 
 **English** · [简体中文 →](./README.zh-CN.md)
 
-**[🌐 Live Demo → quodra.voka.cc](https://quodra.voka.cc)**
+**[🌐 Live Demo → quadro.voka.cc](https://quadro.voka.cc)**
 
 ![QUADRO 3D Designer screenshot](public/screenshot.webp)
 
