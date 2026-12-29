@@ -1,0 +1,35 @@
+{
+  "design": {
+    "tubes": [
+      {"id":"t_panel_x","colorId":2,"color":"red","position":[0,0,0],"direction":[4,0,0,0],"length":35,"visible":true},
+      {"id":"t_panel_y","colorId":3,"color":"green","position":[0,0,0],"direction":[0,4,0,0],"length":35,"visible":true},
+      {"id":"t_panel_right","colorId":5,"color":"yellow","position":[400,0,0],"direction":[0,4,0,0],"length":35,"visible":true},
+      {"id":"t_panel_top","colorId":4,"color":"blue","position":[0,400,0],"direction":[4,0,0,0],"length":35,"visible":true},
+      {"id":"t_corner_body","colorId":3,"color":"green","position":[0,0,0],"direction":[0,0,4,0],"length":35,"visible":true},
+      {"id":"t_corner_diagonal","colorId":2,"color":"red","position":[58.578643762690504,58.578643762690504,400],"direction":[2.8284271247461903,2.8284271247461903,0,0],"length":35,"visible":true}
+    ],
+    "connectors": [
+      {"id":"c_origin","type":1,"position":[0,0,0],"direction":[4,0,0,0],"visible":true,"bitmask":4095,"id1":0,"id2":0},
+      {"id":"c_panel_right","type":1,"position":[400,0,0],"direction":[4,0,0,0],"visible":true,"bitmask":4095,"id1":0,"id2":0},
+      {"id":"c_panel_up","type":1,"position":[0,400,0],"direction":[4,0,0,0],"visible":true,"bitmask":4095,"id1":0,"id2":0},
+      {"id":"c_panel_far","type":1,"position":[400,400,0],"direction":[4,0,0,0],"visible":true,"bitmask":4095,"id1":0,"id2":0},
+      {"id":"c_corner_joint","type":1,"position":[0,0,400],"direction":[4,0,0,0],"visible":true,"bitmask":4095,"id1":0,"id2":0},
+      {"id":"c_corner_socket","type":1,"position":[58.578643762690504,58.578643762690504,400],"direction":[4,0,0,0],"visible":true,"bitmask":4095,"id1":0,"id2":0},
+      {"id":"c_corner_far","type":1,"position":[341.4213562373095,341.4213562373095,400],"direction":[4,0,0,0],"visible":true,"bitmask":4095,"id1":0,"id2":0}
+    ],
+    "panels": [
+      {"id":"p_rainbow","corners":[[0,0,0],[400,0,0],[400,400,0],[0,400,0]],"color":"#38a169","material":"rainbow"}
+    ],
+    "slides": [
+      {"id":"sl_demo","topTubeId":"t_panel_x","handleTubeId":"t_panel_y","color":"#ecc94b"}
+    ],
+    "corners": [
+      {"id":"k_demo","jointPos":[0,0,400],"socketPos":[58.578643762690504,58.578643762690504,400],"dir":[0.7071067811865476,0.7071067811865476,0]}
+    ],
+    "bridges": [
+      {"id":"br_demo","tubeAId":"t_panel_x","tubeBId":"t_panel_top","color":"#e53e3e"}
+    ]
+  },
+  "selectedColor": "random",
+  "selectedLength": 35
+}

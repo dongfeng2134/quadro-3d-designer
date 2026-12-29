@@ -9,8 +9,12 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "quadro": "node scripts/quadro-runner.mjs",
-    "test": "tsx --test scripts/designOperations.test.ts scripts/marqueeSelection.test.ts",
-    "test:e2e": "playwright test"
+    "test": "tsx --test scripts/designOperations.test.ts scripts/marqueeSelection.test.ts scripts/domainAdapter.test.ts",
+    "bundle:domain-adapter": "esbuild migration/domainAdapter.ts --bundle --platform=node --format=esm --target=node24 --outfile=migration/domainAdapter.mjs",
+    "test:e2e": "playwright test",
+    "build:rust-web": "cargo run --manifest-path rust/xtask/Cargo.toml -- build",
+    "test:rust-web": "cargo test --manifest-path rust/quadro-web/Cargo.toml --lib",
+    "cli:rust": "cargo run --manifest-path rust/quadro-cli/Cargo.toml --"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

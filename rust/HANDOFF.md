@@ -4,11 +4,16 @@
 
 - Branch: `rust-migration`
 - Baseline: `master` at `7b7c6cc`
-- Fallback rate: not measured; no Rust front door has been created.
-- Current wave: complete checkpoint 1 (`src/utils/` core port).
-- Next unit: extract the baseline reducer/domain commands into a headless
-  TypeScript adapter, record it, then port command semantics into
-  `quadro-core`.
+- Current state: Rust core, reducer/domain, headless CLI and browser/WASM
+  frontend are implemented. Core and domain `rust-anything` gates pass, CLI
+  integration tests pass, and the browser acceptance suite passes in
+  Chromium, Firefox and WebKit.
+- Fallback rate: the deliverable browser package no longer uses the
+  React/Three runtime; the TypeScript tree remains as the recorded migration
+  oracle and development-preview tooling.
+- Next step: hardware QA in Safari/iOS and on a physical Android GPU before
+  production cutover. Desktop Chromium/Firefox/WebKit and Chromium WebGL2
+  fallback are already exercised.
 
 ## Read next
 
@@ -20,11 +25,14 @@
 
 ## Known blockers
 
-- UI parity requires a separate browser regression suite; rust-anything unit
-  gates do not cover visual parity.
-- The final Rust browser frontend has not been scaffolded.
-- WebGPU/WebGL2 and mobile browser compatibility must be proven on real targets.
-- The five `src/utils/` exports that depend on `Iterable` or Three.js `Camera`
-  still need Rust-native equivalents; the Three.js projection code belongs to
-  the new Rust renderer, not to `quadro-core`.
+- UI parity remains a separate browser regression suite because
+  rust-anything does not compare React DOM/Three.js and egui/wgpu rendering.
+  Screenshot region budgets are regression guards, not pixel identity.
+- The Rust CLI keeps file operations; the live Vite preview remains legacy
+  development tooling because the requested product has no local client or
+  product-local server.
+- The five `src/utils/` exports kept by the first binding are implemented as
+  Rust-native selection/rendering behavior in `quadro-web` and `quadro-cli`.
+- Safari/iOS WebGL/WebGPU behavior and physical Android GPUs still require
+  hardware QA. Playwright WebKit is a desktop engine check, not iOS Safari.
 

@@ -28,20 +28,21 @@ See `DECISIONS.md`.
 
 | Unit | State | Owner/claim | Cases to close | Paths |
 | --- | --- | --- | --- | --- |
-| `src/utils/` | done (core port, gate passed 3779/3779; temporary bindings intentionally not enabled) | Core geometry, QDF formatting/parsing, connected-assembly movement, selection centers, snapping | `rust/quadro-core/`, later `rust/app/src/units/utils.rs` |
-| `src/store/` | open | Editor command semantics, deletion rules, creation/editing commands, save/load normalization | `rust/quadro-core/`, `rust/quadro-web/` |
-| `scripts/` | open | File CLI behavior after separating preview/Vite concerns | `rust/quadro-cli/`, `rust/app/` |
-| `src/components/` | open | Rust browser UI and wgpu viewport parity | `rust/quadro-web/`, UI fixtures |
-| `src/i18n.tsx` | open | Exact English/Chinese copy and fallback behavior | `rust/quadro-web/` |
-| `src/App.tsx`, `src/main.tsx` | open | Browser bootstrap and layout | `rust/quadro-web/` |
+| `src/utils/` | done (core port, gate passed 3779/3779; temporary bindings intentionally not enabled) | Codex 2026-12-29 | Core geometry, QDF formatting/parsing, connected-assembly movement, selection centers, snapping | `rust/quadro-core/` |
+| `src/store/` | done (domain gate 258/258, including held-out inputs) | Codex 2026-12-30 | Editor command semantics, deletion rules, creation/editing commands, save/load normalization | `rust/quadro-domain/`, `rust/quadro-engine/` |
+| `scripts/` | done for headless file operations; dev preview remains legacy tooling | Codex 2026-12-30 | File CLI behavior after separating preview/Vite concerns | `rust/quadro-cli/` |
+| `src/components/` | done in browser Rust/WASM; region visual budgets and browser operations pass | Codex 2026-12-30 | Rust browser UI and wgpu viewport parity | `rust/quadro-web/` |
+| `src/i18n.tsx` | done for the shipped labels, dialogs, errors and controls | Codex 2026-12-30 | Exact English/Chinese copy and fallback behavior | `rust/quadro-web/` |
+| `src/App.tsx`, `src/main.tsx` | done | Codex 2026-12-30 | Browser bootstrap and layout | `rust/quadro-web/` |
 
 ## Open Questions
 
 - The 45-degree corner flip remains behavior in `docs/unresolved.md`. Preserve
   the baseline behavior first, record it, and treat any correction as a
   separate approved change after the migration gate passes.
-- The browser compatibility matrix must be measured with the Rust renderer on
-  Chrome/Edge, Firefox, Safari/iOS, and Android Chrome before cutover.
+- The Rust renderer has automated desktop smoke coverage in Chromium,
+  Firefox and WebKit, plus Chromium WebGL2 fallback and touch input. Safari/iOS
+  and a physical Android GPU still require hardware QA before cutover.
 
 ## Checkpoint 1
 
@@ -52,6 +53,32 @@ See `DECISIONS.md`.
 - Do not enable the TypeScript shadow: this crate is verification scaffolding
   and will be consumed by the standalone Rust/WASM application, not shipped as
   a JS binding.
+
+## Checkpoint 2
+
+- `quadro-domain` migrated the complete editor reducer and history behavior:
+  258/258 recorded cases, 139 fresh/boundary/perturbed held-out cases, and
+  16 TypeScript tests.
+- `quadro-engine` exposes the verified reducer through a pure-Rust API used by
+  the browser frontend.
+- `quadro-cli` reproduces the file operations and was compared against the
+  TypeScript CLI on A0128 and working-copy designs.
+- `quadro-web` uses `eframe`/`egui` + custom `wgpu`/WGSL rendering, browser
+  file APIs, localStorage, undo/redo, connected multi-selection, marquee,
+  world-axis transform gizmo, parts list, i18n and responsive layouts.
+- Browser operation regression passes against the static WASM package.
+- Pointer, touch, marquee, world-axis gizmo, snapping, camera, 45-degree
+  arrows, clear confirmation, preview read-only, autosave debounce and
+  full-fidelity JSON behavior have dedicated browser regressions.
+- A functional hidden DOM accessibility mirror exposes named controls and
+  dispatches the same reducer/command paths used by the canvas UI.
+- Chromium, Firefox and WebKit desktop smoke tests pass; forced WebGL2 fallback
+  passes in Chromium.
+- Static screenshot comparison uses reviewed region budgets because DOM/WebGL
+  and egui/wgpu cannot be pixel-identical. State, counts, control rectangles
+  and operation results remain exact assertions.
+- Remaining validation risk: Safari/iOS and physical Android GPUs have not
+  been exercised. Desktop WebKit is not a substitute for iOS Safari.
 
 ## Out of Scope
 

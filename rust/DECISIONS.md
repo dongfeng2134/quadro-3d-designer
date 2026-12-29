@@ -99,3 +99,52 @@ Consequences: UI changes require both a state assertion and a visual regression
 case. Layout or interaction differences are failures, not accepted raster
 noise.
 
+## ADR-008: Keep live preview as development tooling
+
+Status: accepted (2026-12-30)
+
+Context: The product delivery must remain a static browser frontend with no
+local desktop client or product-local service.
+
+Decision: The Rust CLI owns file inspection and mutation. The legacy Vite
+preview remains a development-only tool and is not part of the browser
+package.
+
+Consequences: The shipped static Rust/WASM package has no file-watcher
+process. Agent file edits still use the CLI; visual development preview can
+use the retained tooling.
+
+## ADR-009: Use region budgets for cross-runtime screenshot regression
+
+Status: accepted (2026-12-30)
+
+Context: DOM/WebGL and egui/wgpu use different font engines and rasterizers.
+Exact pixel identity cannot be achieved even when layout and behavior match.
+
+Decision: Compare desktop screenshots by left-controls, viewport and
+parts-list regions, and mobile screenshots by viewport and controls regions.
+Use conservative regression budgets, while separately asserting exact object
+counts, control rectangles, action outcomes and persisted state.
+
+Consequences: A passing screenshot budget is evidence of bounded visual
+change only. It is never reported as pixel proof. Missing controls, changed
+counts or operation failures remain hard failures.
+
+## ADR-010: Mirror the canvas controls into a functional accessibility DOM
+
+Status: accepted (2026-12-30)
+
+Context: The egui/WASM canvas has no native browser DOM buttons even though
+the baseline UI exposes a substantial accessible control tree. Removing that
+tree would be a user-visible regression for keyboard and screen-reader users.
+
+Decision: Publish a visually hidden DOM accessibility mirror from Rust/WASM.
+It mirrors labels, disabled/checked state, selection/parts rows and contextual
+editor controls. Activating a mirrored control sends the same reducer action
+or editor command used by the canvas UI; it is not a label-only mock.
+
+Consequences: Browser acceptance must keep button/accessibility counts and at
+least one real activation path green. The mirror must stay synchronized when
+editor controls are added; egui itself remains the visual and pointer layout
+source of truth.
+

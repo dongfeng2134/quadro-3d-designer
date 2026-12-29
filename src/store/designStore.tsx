@@ -205,7 +205,7 @@ function findPanelCorners(
   return null
 }
 
-interface State {
+export interface DesignState {
   design: Design
   past: Design[]
   future: Design[]
@@ -222,7 +222,7 @@ interface State {
   toast: string | null
 }
 
-type Action =
+export type DesignAction =
   | { type: 'SET_DESIGN'; design: Design }
   | { type: 'LOAD_PREVIEW'; design: Design }
   | { type: 'SET_COLOR'; color: SelectedColor }
@@ -255,6 +255,9 @@ type Action =
   | { type: 'ADD_BRIDGE'; tubeId: string }
   | { type: 'EDIT_BRIDGE_COLOR'; bridgeId: string; color: string }
   | { type: 'CLEAR' }
+
+type State = DesignState
+type Action = DesignAction
 
 const colorToId: Record<TubeColor, number> = { red: 2, green: 3, blue: 4, yellow: 5 }
 
@@ -740,7 +743,7 @@ function reduceState(state: State, action: Action): State {
 
 const HISTORY_LIMIT = 50
 
-function reducer(state: State, action: Action): State {
+function reducer(state: DesignState, action: DesignAction): DesignState {
   if (action.type === 'UNDO') {
     if (state.past.length === 0) return state
     const previous = state.past[state.past.length - 1]
@@ -772,7 +775,7 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-const initialState: State = {
+const initialState: DesignState = {
   design: {
     tubes: [],
     connectors: [{
@@ -803,6 +806,23 @@ const initialState: State = {
   diagonal: false,
   curved: false,
   toast: null,
+}
+
+/** Pure migration entry points. These do not alter the React provider path. */
+export function initialDesignState(): DesignState {
+  return structuredClone(initialState)
+}
+
+export function resetDesignIdSequence(idSeed: number): void {
+  idSeq = idSeed
+  _seq = 0
+}
+
+export function reduceDesignState(
+  state: DesignState,
+  action: DesignAction,
+): DesignState {
+  return reducer(state, action)
 }
 
 const STORAGE_KEY = 'quadro-autosave'

@@ -1,0 +1,93 @@
+{
+  "unit": "migration/domainAdapter.ts",
+  "files": 4,
+  "fingerprint": "a45330075c58c379",
+  "file_sha256": {
+    "migration/domainAdapter.mjs": "2aeef05e380eaf7dc1a1057d8f23823fe594d9cf105fdc6abd2dc23559063a8f",
+    "migration/domainAdapter.ts": "f2689e55ea0b7a19e4572dec272152b4f4297cc09bdd83be10ddbcd9d978b48f",
+    "src/store/designStore.tsx": "d70131e06c0340f02d31c023a27c82af8724014728c63d7337b712c9e8a82ac0",
+    "src/utils/types.ts": "df5bba16ab521830575c0ca33da7e5fbfc749c077698bb3e3888c991afc0c581"
+  },
+  "closure": 2,
+  "producer": {
+    "version": "6.4.1",
+    "sha256": "3a323e3aed02c2c9374c31ab7e2ac641197499a08b226db9a52119b40b179d83",
+    "target": "x86_64-windows"
+  },
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": "UTC",
+    "pinned": true
+  },
+  "locale": {
+    "LC_ALL": "C.UTF-8",
+    "LC_CTYPE": "C.UTF-8",
+    "LC_MESSAGES": null,
+    "LANG": "C.UTF-8"
+  },
+  "cases": 258,
+  "cases_hash": "cf141c0d4f5faafa",
+  "coverage": {
+    "lines": 2244,
+    "reached": 978,
+    "files": [
+      {
+        "file": "migration/domainAdapter.mjs",
+        "lines": 2244,
+        "reached": 978,
+        "missed": "11-12, 33-469, 480-485, 488-508, 511-540, 545-558, 560-585, 590, 595-596, 598-601, 605-939, 943, 946, 949, 952-953, 958-962, 965, 998, 1013-1025, 1027-1029, 1034-1035, 1040-1046, 1049-1053, 1056-1058, 1061-1066, 1079-1153, 1156-1158, 1161, 1164-1165, 1168-1208, 1229-1261, 1264-1266, 1269-1293, 1297-1313, 1316-1337, 1340-1355, 1358, 1361, 1364-1368, 1371, 1374-1378, 1381, 1384, 1387-1390, 1393, 1396, 1399, 1402-1405, 1408-1411, 1414, 1417, 1420, 1423, 1426, 1429-1433, 1436, 1449, 1502-1504, 1530, 1535-1537, 1546-1547, 1559-1560, 1574-1585, 1687-1688, 1745-1754, 1792, 1795, 1798, 1808-1810, 1813-1814, 1906-1907, 1924-1928, 1941-1942, 1947, 2064-2065, 2106-2107"
+      }
+    ]
+  },
+  "generated": 258,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "migration/domainAdapter.mjs"
+  ],
+  "reach": {
+    "outcomes": 0,
+    "reached": 0,
+    "unreached": [],
+    "never_evaluated": [],
+    "tried": 0,
+    "kept": 0,
+    "unknown": "the original runs from another file (`--module`)"
+  },
+  "runtime": {
+    "program": "node",
+    "version": "v24.21.0",
+    "v8": "13.6.233.17-node.53",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026c",
+    "cldr": "48.0",
+    "intl_locale": "zh-CN"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust\\quadro-domain",
+      "--module",
+      "migration\\domainAdapter.mjs",
+      "--resolve-from",
+      ".",
+      "--pin-clock",
+      "--from-tests",
+      "--",
+      "node",
+      "--import",
+      "tsx",
+      "--test",
+      "scripts/domainAdapter.test.ts"
+    ],
+    "cwd": "../.."
+  }
+}

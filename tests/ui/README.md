@@ -1,0 +1,197 @@
+# QUADRO browser UI parity
+
+This directory is the visual and interaction acceptance baseline for replacing
+the React/Three.js frontend with the Rust/WASM frontend.
+
+`rust-anything` verifies domain functions and CLI behavior. It does not compare
+the browser UI. A migration unit is complete only when its applicable
+`rust-anything` gate and the matching UI scenarios pass.
+
+## Fixed baseline
+
+The reference screenshots were captured from commit `7b7c6cc`:
+
+| Scenario | Viewport | Fixture | Baseline |
+| --- | --- | --- | --- |
+| `desktop-empty` | 1440×900 | empty design | `baseline/desktop-empty.png` |
+| `mobile-empty` | 390×844 | empty design | `baseline/mobile-empty.png` |
+| `desktop-a0128` | 1440×900 | `A0128.qdf` | `baseline/desktop-a0128.png` |
+| `mobile-a0128` | 390×844 | `A0128.qdf` | `baseline/mobile-a0128.png` |
+| `desktop-rich` | 1440×900 | `fixtures/rich.json` | `baseline/desktop-rich.png` |
+| `mobile-rich` | 390×844 | `fixtures/rich.json` | `baseline/mobile-rich.png` |
+
+The `a0128` fixture has 63 tubes and 38 connectors, giving 101 parts in the
+parts list. The `rich` fixture contains a panel, slide, 45° corner and bridge
+so those object families are present in the visual regression set.
+
+## Parity bar
+
+The following must match:
+
+- click and pointer targets;
+- keyboard shortcuts and modifier behavior;
+- geometry, selection closure, grid snapping and undo/redo semantics;
+- counts, grouping and list ordering;
+- English and Chinese labels, tooltips, dialogs and toast behavior;
+- accessible names, button counts and a functional DOM accessibility mirror
+  for the canvas-rendered controls;
+- desktop and mobile layout breakpoints;
+- colors, spacing, typography hierarchy, states and overflow behavior;
+- camera framing, selection/highlight styling and visible object geometry.
+
+Font antialiasing and GPU rasterization can differ between native browser
+canvas APIs and wgpu. Those differences are accepted only through the
+per-scenario screenshot mismatch budget in `manifest.json`. Dimension,
+layout, text-truncation, missing-content and interaction differences are
+failures, not rasterization noise.
+
+Desktop scenarios are gated per region: left controls, central 3D viewport,
+and right parts list. The budgets are regression guards for different
+rasterizers and font engines; they are not evidence of pixel identity. Exact
+state counts, accessible interactive counts and action results are checked
+separately, and the Rust UI tests also assert the presence and bounds of key
+controls.
+
+## Capture and compare
+
+For the TypeScript baseline, let the harness own a temporary Vite server:
+
+```sh
+node scripts/ui/ui-parity.mjs compare \
+  --serve \
+  --url http://127.0.0.1:5173 \
+  --baseline tests/ui/baseline \
+  --out tests/ui/actual
+```
+
+For the Rust/WASM build, serve the generated static package on the same kind
+of local HTTP origin and omit `--serve`.
+
+Capture the current app to a new output directory:
+
+```sh
+node scripts/ui/ui-parity.mjs capture \
+  --url http://127.0.0.1:5173 \
+  --out tests/ui/actual \
+  --serve
+```
+
+Compare the current app against the committed baseline:
+
+```sh
+node scripts/ui/ui-parity.mjs compare \
+  --url http://127.0.0.1:5173 \
+  --baseline tests/ui/baseline \
+  --out tests/ui/actual
+```
+
+Use `--scenario desktop-a0128` to restrict a run. The harness writes:
+
+- `<id>.png`;
+- `<id>.aria.txt`;
+- `<id>.state.json`;
+- `<id>.diff.png` in compare mode;
+- `report.json` with per-scenario results.
+
+The fixture is stored as a complete design under the existing
+`quadro-autosave` local-storage key. The Rust frontend must keep that key and
+the same saved state shape so the same fixture can be reused. It may expose
+`window.__QUADRO_TEST_STATE__` for extra debug state, but the harness does not
+require it.
+
+## Required operation scenarios
+
+Capture or automate the following flows on a fixed fixture. Run every flow in
+English and Chinese, and repeat the responsive/layout checks at both fixed
+viewports.
+
+1. Initial state: origin connector, camera, grid, empty parts list.
+2. Tube creation: click origin, pick +X, add 35 cm; create another tube from
+   the new connector; verify connector reconciliation, color rules, undo/redo.
+3. Curved tube: add half-circle, rotate both directions, verify endpoint and
+   rendered curve.
+4. 45° corner: add from a one-tube endpoint, place diagonal tube, flip, undo
+   and redo. Preserve baseline behavior until a separate approved fix.
+5. Panel: add between two perpendicular tube directions, verify four corners,
+   duplicate prevention, all seven materials, flip and rainbow direction.
+6. Slide: select a horizontal top tube and suitable vertical handle tube,
+   verify creation, flip, color and deletion cleanup.
+7. Bridge: add between parallel tubes, reject non-parallel selection, verify
+   color and deletion cleanup.
+8. Selection: click, Shift/Ctrl additive, toggle-off, box select, clear on
+   canvas click, and parts-list highlight.
+9. Group movement: select connected and disconnected assemblies, drag each
+   world-axis handle, use Alt free movement, verify 10 cm snapping and
+   connected closure.
+10. Delete safety: deleting a panel boundary tube keeps the tube and shows the
+    protected-boundary toast; deleting a panel first permits tube deletion.
+11. File behavior: JSON round-trip preserves every object; QDF round-trip
+    preserves straight tubes/connectors and reports curved, panel, slide,
+    corner and bridge loss rules.
+12. Autosave: reload restores the design and controls. The static package also
+    honors the baseline `?preview=1` read-only guard and does not overwrite
+    storage; live file watching belongs to the legacy Vite development tool and
+    is excluded from the product package by ADR-008.
+13. Error states: malformed JSON, invalid file selection, unsupported shape,
+    empty selection and bridge validation.
+14. Responsive layout: toolbar, canvas and parts list remain reachable
+    without clipping at 1440×900 and 390×844; touch sizes and scrollbars match.
+
+For the Rust UI, operation assertions should read the resulting design and
+explicit UI state. Screenshots supplement those assertions; a screenshot
+alone does not prove an operation.
+
+The Rust/WASM shell exposes:
+
+- `window.__QUADRO_TEST_STATE__`: design, selection, history counts, language,
+  and exact egui control rectangles under `controls`;
+- `window.__QUADRO_PUSH_ACTION__`: queues the same reducer action that the
+  corresponding toolbar control dispatches.
+
+Run the operation regression against the static Rust package:
+
+```sh
+node scripts/ui/rust-operations.mjs http://127.0.0.1:8000
+```
+
+It covers tube creation, undo/redo, a four-tube rectangle, panel creation and
+material edits, slide and bridge creation, protected boundary deletion,
+panel deletion followed by tube deletion, clear confirmation and autosave
+persistence. It uses real canvas pointer input for the accessible controls,
+the 3D connector arrows, Undo/Redo and the clear dialog; bulk reducer-driven
+flows are retained for the remaining object families.
+
+Run the marquee/gizmo/camera interaction regression:
+
+```sh
+node scripts/ui/rust-interactions.mjs http://127.0.0.1:8000
+```
+
+It performs a real left-drag marquee, verifies that a zero-displacement gizmo
+click creates no history, drags the world Y handle, asserts 10 cm snapping and
+one-step Undo/Redo, checks Alt free movement, rotates the camera with
+right-drag, and verifies hover, Shift-click selection, panel-plane picking,
+contextual material edits, parts-list highlighting, autosave debounce and
+full-fidelity unknown-field persistence.
+
+Run the touch regression:
+
+```sh
+node scripts/ui/rust-touch.mjs http://127.0.0.1:8000
+```
+
+This uses a touch-enabled Chromium context. It enters the explicit touch box
+mode, performs two additive marquee selections, verifies the six-object
+selection and drags the gizmo with touch input.
+
+Run the rendering and cross-engine smoke checks:
+
+```sh
+node scripts/ui/rust-webgl.mjs http://127.0.0.1:8000
+node scripts/ui/rust-browsers.mjs http://127.0.0.1:8000
+```
+
+The WebGL check launches Chromium with WebGPU disabled. The browser smoke
+starts the static package in Chromium, Firefox and Playwright WebKit, waits
+for the Rust test state and activates an accessible editor control. Desktop
+WebKit is not an iOS Safari hardware result.
