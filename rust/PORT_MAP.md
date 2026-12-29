@@ -29,7 +29,7 @@ In the order `analyze` suggests.
 | [`src/i18n.tsx`](../src/i18n.tsx) | keep | 234 | 2 | 89 |
 | [`src/main.tsx`](../src/main.tsx) | keep | 9 | 0 | 100 |
 | [`src/store/`](../src/store/) | keep | 834 | 6 | 41 |
-| [`scripts/ui/`](../scripts/ui/) | caution | 1189 | 0 | 9 |
+| [`scripts/ui/`](../scripts/ui/) | caution | 1207 | 0 | 9 |
 | [`scripts/`](../scripts/) | blocked | 1095 | 9 | 9 |
 | [`src/components/`](../src/components/) | keep | 2497 | 19 | 0 |
 
