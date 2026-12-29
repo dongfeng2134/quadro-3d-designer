@@ -1,0 +1,279 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/utils/",
+  "language": "ts",
+  "kind": "wasm",
+  "crate_name": "quadro-core",
+  "exports": [
+    {
+      "name": "hasObject",
+      "file": "src/utils/designOperations.ts",
+      "line": 264,
+      "params": [
+        {
+          "name": "design",
+          "ts_type": "Design",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "getSelectionCandidates",
+      "file": "src/utils/designOperations.ts",
+      "line": 311,
+      "params": [
+        {
+          "name": "design",
+          "ts_type": "Design",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "SelectionCandidate[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "snapTranslationDelta",
+      "file": "src/utils/designOperations.ts",
+      "line": 338,
+      "params": [
+        {
+          "name": "delta",
+          "ts_type": "[number, number, number]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "free",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "step",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "[number, number, number]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "rectsIntersect",
+      "file": "src/utils/marqueeSelection.ts",
+      "line": 50,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "ScreenRect",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "b",
+          "ts_type": "ScreenRect",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseQDF",
+      "file": "src/utils/qdfParser.ts",
+      "line": 29,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Design",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "designToQDFResult",
+      "file": "src/utils/qdfParser.ts",
+      "line": 110,
+      "params": [
+        {
+          "name": "design",
+          "ts_type": "Design",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "QDFExportResult",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "designToQDF",
+      "file": "src/utils/qdfParser.ts",
+      "line": 131,
+      "params": [
+        {
+          "name": "design",
+          "ts_type": "Design",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "computeTubeEndpoint",
+      "file": "src/utils/types.ts",
+      "line": 104,
+      "params": [
+        {
+          "name": "pos",
+          "ts_type": "[number, number, number]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "dir",
+          "ts_type": "[number, number, number, number]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "lengthCm",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "[number, number, number]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "computeCurvedEndpoint",
+      "file": "src/utils/types.ts",
+      "line": 120,
+      "params": [
+        {
+          "name": "pos",
+          "ts_type": "[number, number, number]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "dir",
+          "ts_type": "[number, number, number, number]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "curveEnd",
+          "ts_type": "[number, number, number]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "radiusCm",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "[number, number, number]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "tubeFarConnector",
+      "file": "src/utils/types.ts",
+      "line": 142,
+      "params": [
+        {
+          "name": "t",
+          "ts_type": "Tube",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "[number, number, number]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "getMoveClosureIds",
+      "file": "src/utils/designOperations.ts",
+      "line": 89,
+      "reason": "uses `Iterable`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "translateSelection",
+      "file": "src/utils/designOperations.ts",
+      "line": 166,
+      "reason": "uses `Iterable`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "getSelectionCenter",
+      "file": "src/utils/designOperations.ts",
+      "line": 208,
+      "reason": "uses `Iterable`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "projectSelectionPoints",
+      "file": "src/utils/marqueeSelection.ts",
+      "line": 19,
+      "reason": "uses `Camera`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "selectCandidatesInRect",
+      "file": "src/utils/marqueeSelection.ts",
+      "line": 54,
+      "reason": "uses `Camera`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    }
+  ],
+  "allocator": "rusty_alloc",
+  "end_state": "scaffold"
+}
