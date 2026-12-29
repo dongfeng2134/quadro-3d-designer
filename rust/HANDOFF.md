@@ -35,4 +35,9 @@
   Rust-native selection/rendering behavior in `quadro-web` and `quadro-cli`.
 - Safari/iOS WebGL/WebGPU behavior and physical Android GPUs still require
   hardware QA. Playwright WebKit is a desktop engine check, not iOS Safari.
+- Repository-wide `rust-anything obligations . --check` remains at 109
+  informational blockers because it inventories the intentionally retained
+  React/Three/Vite oracle and development preview. No waivers or attestations
+  were written; ADR-011 records why the browser suite, not `app lift`, is the
+  delivery gate.
 

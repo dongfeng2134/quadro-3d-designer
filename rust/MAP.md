@@ -43,6 +43,9 @@ See `DECISIONS.md`.
 - The Rust renderer has automated desktop smoke coverage in Chromium,
   Firefox and WebKit, plus Chromium WebGL2 fallback and touch input. Safari/iOS
   and a physical Android GPU still require hardware QA before cutover.
+- A literal rust-anything whole-app `app lift` is not used: its repository-wide
+  obligations registry has 109 items for retained oracle/UI/preview code and
+  cannot model the egui/WASM UI (ADR-011). No obligation decision was waived.
 
 ## Checkpoint 1
 

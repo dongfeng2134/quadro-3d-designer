@@ -148,3 +148,24 @@ least one real activation path green. The mirror must stay synchronized when
 editor controls are added; egui itself remains the visual and pointer layout
 source of truth.
 
+## ADR-011: Use rust-anything as a unit oracle, not a whole-app lift gate
+
+Status: accepted (2026-12-30)
+
+Context: The repository intentionally keeps the published React/Three/Vite
+oracle and development-preview code. rust-anything's repository-wide
+`obligations` registry inventories that retained oracle and cannot lift an
+egui/WASM UI. Run unscoped, it reports 109 unresolved inventory items even
+though the shipped browser package has no React runtime, the two pure port
+units pass exact gates, and the browser acceptance suite passes.
+
+Decision: Follow ADR-004. Use rust-anything `record`/`diff`/`gate` for the
+pure geometry, QDF and reducer units, use real CLI output comparisons and
+tests for file commands, and use the browser suite for the egui/wgpu product.
+Do not waive, attest or bind repository-wide obligations automatically.
+
+Consequences: Core and domain gates plus the browser suite are the cutover
+evidence for the delivered product. A strict whole-app `app lift` is not
+claimed. If that process is required later, the user must decide each
+remainder item in `rust-anything obligations . --check`.
+
