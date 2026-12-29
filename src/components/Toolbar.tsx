@@ -18,7 +18,7 @@ const MATERIALS: { key: PanelMaterial; labelKey: string }[] = [
 ]
 
 export default function Toolbar() {
-  const { state, dispatch } = useDesign()
+  const { state, dispatch, preview } = useDesign()
   const { t, lang, setLang } = useI18n()
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -114,6 +114,27 @@ export default function Toolbar() {
         </div>
       </div>
 
+      <p className="text-[10px] leading-relaxed text-gray-500">
+        {t('label.cameraControls')}
+      </p>
+
+      <div className="grid grid-cols-2 gap-1">
+        <button
+          onClick={() => dispatch({ type: 'UNDO' })}
+          disabled={state.past.length === 0}
+          className="text-xs bg-gray-800 hover:bg-gray-700 disabled:opacity-35 disabled:cursor-not-allowed text-gray-300 py-1.5 rounded transition-colors cursor-pointer"
+        >
+          ↶ {t('btn.undo')}
+        </button>
+        <button
+          onClick={() => dispatch({ type: 'REDO' })}
+          disabled={state.future.length === 0}
+          className="text-xs bg-gray-800 hover:bg-gray-700 disabled:opacity-35 disabled:cursor-not-allowed text-gray-300 py-1.5 rounded transition-colors cursor-pointer"
+        >
+          ↷ {t('btn.redo')}
+        </button>
+      </div>
+
       <Section title={t('section.color')}>
         <div className="flex gap-2">
           {COLORS.map(c => (
@@ -184,6 +205,11 @@ export default function Toolbar() {
 
       {state.selectedIds.length > 1 && (
         <Section title={t('section.selected', { n: state.selectedIds.length })}>
+          {!preview && (
+            <p className="text-[11px] leading-snug text-gray-400 mb-2">
+              {t('label.moveSelection')}
+            </p>
+          )}
           <button
             onClick={handleDelete}
             className="w-full bg-red-700 hover:bg-red-600 text-white text-sm py-2 rounded transition-colors cursor-pointer"
@@ -377,7 +403,7 @@ export default function Toolbar() {
       )}
 
       <div className="mt-auto flex flex-col gap-2">
-        <FileSync />
+        {!preview && <FileSync />}
         <Section title={t('section.file')}>
           <div className="flex flex-col gap-1">
             <input

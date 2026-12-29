@@ -1,4 +1,4 @@
-import { useRef, useCallback, useMemo, useEffect, Suspense } from 'react'
+import { useRef, useCallback, useMemo, useEffect, useState, Suspense } from 'react'
 import * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Grid, GizmoHelper, GizmoViewport, Environment } from '@react-three/drei'
@@ -10,17 +10,46 @@ import SlideMesh from './Slide'
 import CornerMesh from './Corner'
 import BridgeMesh from './Bridge'
 import SafeBoundary from './SafeBoundary'
+import MoveControls from './MoveControls'
+import MarqueeSelectionController from './MarqueeSelectionController'
+import { PreviewTransformGroup, TransformPreviewProvider } from './TransformPreview'
 import { useDesign } from '../store/designStore'
+import { useI18n } from '../i18n'
 import { SCALE, tubeFarConnector } from '../utils/types'
 
-function Controls({ controlsRef }: { controlsRef: React.RefObject<any> }) {
-  return <OrbitControls ref={controlsRef} makeDefault enableDamping dampingFactor={0.1} />
+function Controls({
+  controlsRef,
+  enabled,
+}: {
+  controlsRef: React.RefObject<any>
+  enabled: boolean
+}) {
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enabled={enabled}
+      enableDamping
+      dampingFactor={0.1}
+      mouseButtons={{
+        LEFT: -1 as THREE.MOUSE,
+        MIDDLE: THREE.MOUSE.PAN,
+        RIGHT: THREE.MOUSE.ROTATE,
+      }}
+    />
+  )
 }
 
 export default function Scene() {
   const { state, dispatch } = useDesign()
+  const { t } = useI18n()
   const canvasRef = useRef<HTMLDivElement>(null)
   const controlsRef = useRef<any>(null)
+  const [touchSelectionMode, setTouchSelectionMode] = useState(false)
+  const isTouchDevice = useMemo(
+    () => window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0,
+    [],
+  )
 
   const selectedPos = useMemo(() => {
     if (!state.selectedId) return null
@@ -105,6 +134,7 @@ export default function Scene() {
         camera={{ position: [2, 1.5, 2], fov: 50 }}
         onPointerMissed={() => dispatch({ type: 'SELECT', id: null })}
       >
+        <TransformPreviewProvider>
         <color attach="background" args={['#e8e8ec']} />
         <ambientLight intensity={0.6} />
         <SafeBoundary>
@@ -127,7 +157,11 @@ export default function Scene() {
           infiniteGrid
         />
 
-        {state.design.tubes.map(t => <TubeMesh key={t.id} tube={t} />)}
+        {state.design.tubes.map(t => (
+          <PreviewTransformGroup key={t.id} id={t.id}>
+            <TubeMesh tube={t} />
+          </PreviewTransformGroup>
+        ))}
         {state.design.connectors.map(c => {
           const pk = (p: [number, number, number]) => p.map(v => Math.round(v)).join(',')
           const key = pk(c.position)
@@ -135,19 +169,42 @@ export default function Scene() {
             const end = tubeFarConnector(t)
             return pk(t.position) === key || pk(end) === key
           })
-          return <ConnectorMesh key={c.id} connector={c} connectedTubes={connected} />
+          return (
+            <PreviewTransformGroup key={c.id} id={c.id}>
+              <ConnectorMesh connector={c} connectedTubes={connected} />
+            </PreviewTransformGroup>
+          )
         })}
-        {state.design.panels.map(p => <PanelMesh key={p.id} panel={p} />)}
-        {state.design.slides.map(s => <SlideMesh key={s.id} slide={s} />)}
-        {(state.design.corners ?? []).map(k => <CornerMesh key={k.id} corner={k} />)}
-        {(state.design.bridges ?? []).map(b => <BridgeMesh key={b.id} bridge={b} />)}
+        {state.design.panels.map(p => (
+          <PreviewTransformGroup key={p.id} id={p.id}>
+            <PanelMesh panel={p} />
+          </PreviewTransformGroup>
+        ))}
+        {state.design.slides.map(s => (
+          <PreviewTransformGroup key={s.id} id={s.id}>
+            <SlideMesh slide={s} />
+          </PreviewTransformGroup>
+        ))}
+        {(state.design.corners ?? []).map(k => (
+          <PreviewTransformGroup key={k.id} id={k.id}>
+            <CornerMesh corner={k} />
+          </PreviewTransformGroup>
+        ))}
+        {(state.design.bridges ?? []).map(b => (
+          <PreviewTransformGroup key={b.id} id={b.id}>
+            <BridgeMesh bridge={b} />
+          </PreviewTransformGroup>
+        ))}
 
+        <MarqueeSelectionController touchSelectionMode={touchSelectionMode} />
+        <MoveControls />
         <DeleteButton />
-        <Controls controlsRef={controlsRef} />
+        <Controls controlsRef={controlsRef} enabled={!touchSelectionMode} />
 
         <GizmoHelper alignment="bottom-left" margin={[60, 60]}>
           <GizmoViewport axisColors={['#ef4444', '#22c55e', '#3b82f6']} labelColor="white" />
         </GizmoHelper>
+        </TransformPreviewProvider>
       </Canvas>
 
       <div className="absolute bottom-4 right-4 flex flex-col gap-1">
@@ -164,6 +221,17 @@ export default function Scene() {
           −
         </button>
       </div>
+
+      {isTouchDevice && (
+        <button
+          onClick={() => setTouchSelectionMode(active => !active)}
+          className={`absolute bottom-4 right-16 h-9 px-3 rounded-lg text-xs text-white backdrop-blur transition-colors cursor-pointer ${
+            touchSelectionMode ? 'bg-sky-600 hover:bg-sky-500' : 'bg-gray-800/80 hover:bg-gray-700'
+          }`}
+        >
+          {touchSelectionMode ? t('btn.stopBoxSelect') : t('btn.boxSelect')}
+        </button>
+      )}
 
       {state.selectedId && (
         <div className="absolute bottom-4 right-16">

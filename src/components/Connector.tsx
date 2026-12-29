@@ -151,10 +151,16 @@ export default function ConnectorMesh({ connector, connectedTubes }: { connector
     connector.position[2] * SCALE,
   ]
 
-  const handleClick = (e: { stopPropagation: () => void }) => {
+  const handleClick = (e: {
+    stopPropagation: () => void
+    shiftKey?: boolean
+    metaKey?: boolean
+    ctrlKey?: boolean
+  }) => {
     e.stopPropagation()
-    dispatch({ type: 'SELECT', id: connector.id })
-    setShowArrows(prev => !prev)
+    const additive = !!(e.shiftKey || e.metaKey || e.ctrlKey)
+    dispatch({ type: 'SELECT', id: connector.id, additive })
+    setShowArrows(prev => additive ? false : !prev)
   }
 
   const addTube = (dir: [number, number, number]) => {

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import Scene from './components/Scene'
 import Toolbar from './components/Toolbar'
 import PartsList from './components/PartsList'
+import LivePreviewBridge from './components/LivePreviewBridge'
 import { DesignProvider, useDesign } from './store/designStore'
 import { LanguageProvider, useI18n } from './i18n'
 
@@ -26,6 +27,25 @@ function AppInner() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      const target = e.target
+      if (
+        target instanceof HTMLInputElement
+        || target instanceof HTMLTextAreaElement
+        || target instanceof HTMLSelectElement
+        || (target instanceof HTMLElement && target.isContentEditable)
+      ) return
+      const modifier = e.ctrlKey || e.metaKey
+      const key = e.key.toLowerCase()
+      if (modifier && key === 'z') {
+        e.preventDefault()
+        dispatch({ type: e.shiftKey ? 'REDO' : 'UNDO' })
+        return
+      }
+      if (modifier && key === 'y') {
+        e.preventDefault()
+        dispatch({ type: 'REDO' })
+        return
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedIds.length > 0) {
         dispatch({ type: 'DELETE_SELECTED' })
       }
@@ -40,6 +60,7 @@ function AppInner() {
       <Scene />
       <PartsList />
       <Toast />
+      <LivePreviewBridge />
     </div>
   )
 }

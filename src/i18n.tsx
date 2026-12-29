@@ -29,6 +29,12 @@ const en: Dict = {
   'btn.pickDirection': 'Pick a direction…',
   'label.curved': 'Curved (Half-circle)',
   'btn.deleteItems': 'Delete {n} items',
+  'btn.boxSelect': 'Box select',
+  'btn.stopBoxSelect': 'Exit selection',
+  'btn.undo': 'Undo',
+  'btn.redo': 'Redo',
+  'label.moveSelection': 'Drag the colored arrows in the scene to move the selected assemblies together.',
+  'label.cameraControls': 'Left-drag: box select · Right-drag: rotate · Middle-drag: pan · Wheel: zoom · Alt: free move',
   'btn.rotateLeft': '↺ Left 90°',
   'btn.rotateRight': '↻ Right 90°',
   'btn.addPanel': 'Add Panel',
@@ -105,10 +111,17 @@ const en: Dict = {
   'toast.openedAutoSaving': 'Opened & auto-saving to "{name}"',
   'toast.panelBoundary': 'Some tubes kept — they are panel boundaries. Delete the panel first.',
   'toast.attachTubeFirst': 'Attach the diagonal tube to the corner first, then flip.',
+  'toast.previewReadOnly': 'Live preview is read-only. Edit the file with the CLI.',
   'drop.tubes': '{n} curved tube(s)',
   'drop.panels': '{n} panel(s)',
   'drop.slides': '{n} slide(s)',
   'confirm.clearAll': 'Clear all? This cannot be undone.',
+
+  // local file preview
+  'preview.readOnly': 'Live file preview · read only',
+  'preview.connecting': 'Connecting to the local file…',
+  'preview.reconnecting': 'Connection lost; retrying…',
+  'preview.fileError': 'File error: {err}. Showing the last valid design.',
 }
 
 const zh: Dict = {
@@ -132,6 +145,12 @@ const zh: Dict = {
   'btn.pickDirection': '选择方向…',
   'label.curved': '弯管（半圆）',
   'btn.deleteItems': '删除 {n} 个',
+  'btn.boxSelect': '框选模式',
+  'btn.stopBoxSelect': '退出框选',
+  'btn.undo': '撤销',
+  'btn.redo': '重做',
+  'label.moveSelection': '拖动场景中的彩色箭头，把选中的组件整体移动。',
+  'label.cameraControls': '左键拖动框选 · 右键旋转 · 中键平移 · 滚轮缩放 · Alt 自由移动',
   'btn.rotateLeft': '↺ 左转 90°',
   'btn.rotateRight': '↻ 右转 90°',
   'btn.addPanel': '添加面板',
@@ -202,10 +221,17 @@ const zh: Dict = {
   'toast.openedAutoSaving': '已打开并自动保存到 “{name}”',
   'toast.panelBoundary': '部分管子已保留——它们是面板的边界。请先删除面板。',
   'toast.attachTubeFirst': '请先把斜管接到拐角上，再翻转。',
+  'toast.previewReadOnly': '实时预览为只读模式，请使用 CLI 修改文件。',
   'drop.tubes': '{n} 根弯管',
   'drop.panels': '{n} 个面板',
   'drop.slides': '{n} 个滑梯',
   'confirm.clearAll': '确定清空全部？此操作无法撤销。',
+
+  // local file preview
+  'preview.readOnly': '本地文件预览 · 只读',
+  'preview.connecting': '正在连接本地文件…',
+  'preview.reconnecting': '连接中断，正在重试…',
+  'preview.fileError': '文件错误：{err}。当前继续显示上次有效版本。',
 }
 
 const dicts: Record<Lang, Dict> = { en, zh }

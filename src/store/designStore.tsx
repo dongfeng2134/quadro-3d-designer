@@ -1,4 +1,4 @@
-import { createContext, useContext, useReducer, useEffect, type Dispatch, type ReactNode } from 'react'
+import { createContext, useContext, useReducer, useEffect, useCallback, type Dispatch, type ReactNode } from 'react'
 import type { Design, Tube, Connector, Panel, Slide, Corner, Bridge, TubeColor, TubeLength, SelectedColor } from '../utils/types'
 import { COLOR_HEX, CONNECTOR_SIZE, DIAGONAL_STUB_FACTOR, computeTubeEndpoint, computeCurvedEndpoint, tubeFarConnector } from '../utils/types'
 
@@ -207,6 +207,8 @@ function findPanelCorners(
 
 interface State {
   design: Design
+  past: Design[]
+  future: Design[]
   selectedColor: SelectedColor
   selectedLength: TubeLength
   selectedId: string | null
@@ -222,6 +224,7 @@ interface State {
 
 type Action =
   | { type: 'SET_DESIGN'; design: Design }
+  | { type: 'LOAD_PREVIEW'; design: Design }
   | { type: 'SET_COLOR'; color: SelectedColor }
   | { type: 'SET_LENGTH'; length: TubeLength }
   | { type: 'TOGGLE_DIAGONAL' }
@@ -229,6 +232,10 @@ type Action =
   | { type: 'DISMISS_TOAST' }
   | { type: 'SET_TOAST'; message: string }
   | { type: 'SELECT'; id: string | null; additive?: boolean }
+  | { type: 'SELECT_MANY'; ids: string[]; additive?: boolean }
+  | { type: 'COMMIT_DESIGN'; design: Design }
+  | { type: 'UNDO' }
+  | { type: 'REDO' }
   | { type: 'SET_HIGHLIGHT'; ids: string[] }
   | { type: 'DELETE_SELECTED' }
   | { type: 'ADD_TUBE'; connectorId: string; direction: [number, number, number]; curveEnd?: [number, number, number] }
@@ -254,23 +261,56 @@ const colorToId: Record<TubeColor, number> = { red: 2, green: 3, blue: 4, yellow
 let idSeq = Date.now()
 const uid = (p: string) => `${p}_${idSeq++}`
 
-function reducer(state: State, action: Action): State {
+function completeDesign(value: Design): Design {
+  // Tolerate partial imports by defaulting arrays added in newer versions.
+  const design = value as Partial<Design>
+  return {
+    tubes: design.tubes ?? [],
+    connectors: design.connectors ?? [],
+    panels: design.panels ?? [],
+    slides: design.slides ?? [],
+    corners: design.corners ?? [],
+    bridges: design.bridges ?? [],
+  }
+}
+
+function restoreDesign(state: State, design: Design): State {
+  const validIds = new Set([
+    ...design.tubes.map(item => item.id),
+    ...design.connectors.map(item => item.id),
+    ...design.panels.map(item => item.id),
+    ...design.slides.map(item => item.id),
+    ...design.corners.map(item => item.id),
+    ...design.bridges.map(item => item.id),
+  ])
+  const tubeIds = new Set(design.tubes.map(item => item.id))
+  const selectedIds = state.selectedIds.filter(id => validIds.has(id))
+  const selectedId = state.selectedId && validIds.has(state.selectedId)
+    ? state.selectedId
+    : selectedIds.length === 1 ? selectedIds[0] : null
+  return {
+    ...state,
+    design,
+    selectedId,
+    selectedIds,
+    highlightedIds: state.highlightedIds.filter(id => validIds.has(id)),
+    panelFirstTube: state.panelFirstTube && tubeIds.has(state.panelFirstTube) ? state.panelFirstTube : null,
+    slideFirstTube: state.slideFirstTube && tubeIds.has(state.slideFirstTube) ? state.slideFirstTube : null,
+    bridgeFirstTube: state.bridgeFirstTube && tubeIds.has(state.bridgeFirstTube) ? state.bridgeFirstTube : null,
+  }
+}
+
+function reduceState(state: State, action: Action): State {
   switch (action.type) {
     case 'SET_DESIGN': {
-      // Tolerate partial/malformed imports: default any missing arrays.
-      const d = action.design as Partial<Design>
       return {
         ...state,
-        design: {
-          tubes: d.tubes ?? [],
-          connectors: d.connectors ?? [],
-          panels: d.panels ?? [],
-          slides: d.slides ?? [],
-          corners: d.corners ?? [],
-          bridges: d.bridges ?? [],
-        },
+        design: completeDesign(action.design),
         selectedId: null, selectedIds: [], highlightedIds: [], panelFirstTube: null, slideFirstTube: null,
       }
+    }
+    case 'LOAD_PREVIEW': {
+      return restoreDesign(state, completeDesign(action.design))
     }
     case 'SET_COLOR':
       return { ...state, selectedColor: action.color }
@@ -298,6 +338,15 @@ function reducer(state: State, action: Action): State {
       // selectedId drives the single-item edit panels — null when 0 or >1 selected
       return { ...base, selectedIds: ids, selectedId: ids.length === 1 ? ids[0] : null }
     }
+    case 'SELECT_MANY': {
+      const base = { ...state, panelFirstTube: null, slideFirstTube: null, bridgeFirstTube: null, diagonal: false, highlightedIds: [] }
+      const ids = action.additive
+        ? [...new Set([...state.selectedIds, ...action.ids])]
+        : [...new Set(action.ids)]
+      return { ...base, selectedIds: ids, selectedId: ids.length === 1 ? ids[0] : null }
+    }
+    case 'COMMIT_DESIGN':
+      return { ...state, design: action.design }
     case 'SET_HIGHLIGHT': {
       // toggle off when the same set is clicked again
       const cur = [...state.highlightedIds].sort().join(',')
@@ -689,6 +738,40 @@ function reducer(state: State, action: Action): State {
   }
 }
 
+const HISTORY_LIMIT = 50
+
+function reducer(state: State, action: Action): State {
+  if (action.type === 'UNDO') {
+    if (state.past.length === 0) return state
+    const previous = state.past[state.past.length - 1]
+    return restoreDesign({
+      ...state,
+      past: state.past.slice(0, -1),
+      future: [state.design, ...state.future].slice(0, HISTORY_LIMIT),
+    }, previous)
+  }
+  if (action.type === 'REDO') {
+    if (state.future.length === 0) return state
+    const next = state.future[0]
+    return restoreDesign({
+      ...state,
+      past: [...state.past, state.design].slice(-HISTORY_LIMIT),
+      future: state.future.slice(1),
+    }, next)
+  }
+
+  const next = reduceState(state, action)
+  if (action.type === 'SET_DESIGN' || action.type === 'LOAD_PREVIEW') {
+    return { ...next, past: [], future: [] }
+  }
+  if (next.design === state.design) return next
+  return {
+    ...next,
+    past: [...state.past, state.design].slice(-HISTORY_LIMIT),
+    future: [],
+  }
+}
+
 const initialState: State = {
   design: {
     tubes: [],
@@ -707,6 +790,8 @@ const initialState: State = {
     corners: [],
     bridges: [],
   },
+  past: [],
+  future: [],
   selectedColor: 'random',
   selectedLength: 35,
   selectedId: null,
@@ -747,15 +832,44 @@ function saveCache(state: State) {
   } catch { /* ignore */ }
 }
 
-const Ctx = createContext<{ state: State; dispatch: Dispatch<Action> }>({ state: initialState, dispatch: () => {} })
+const PREVIEW_VIEW_ACTIONS = new Set<Action['type']>([
+  'LOAD_PREVIEW',
+  'SELECT',
+  'SELECT_MANY',
+  'SET_HIGHLIGHT',
+  'SET_TOAST',
+  'DISMISS_TOAST',
+])
+
+function isPreviewMode() {
+  return typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('preview') === '1'
+}
+
+const Ctx = createContext<{
+  state: State
+  dispatch: Dispatch<Action>
+  preview: boolean
+}>({ state: initialState, dispatch: () => {}, preview: false })
 
 export function DesignProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState, () => {
+  const preview = isPreviewMode()
+  const [state, rawDispatch] = useReducer(reducer, initialState, () => {
+    if (preview) return initialState
     const cached = loadCached()
     return cached ? { ...initialState, ...cached } : initialState
   })
-  useEffect(() => { saveCache(state) }, [state])
-  return <Ctx.Provider value={{ state, dispatch }}>{children}</Ctx.Provider>
+  const dispatch = useCallback<Dispatch<Action>>(action => {
+    if (!preview || PREVIEW_VIEW_ACTIONS.has(action.type)) {
+      rawDispatch(action)
+    } else {
+      rawDispatch({ type: 'SET_TOAST', message: 'toast.previewReadOnly' })
+    }
+  }, [preview])
+  useEffect(() => {
+    if (!preview) saveCache(state)
+  }, [preview, state])
+  return <Ctx.Provider value={{ state, dispatch, preview }}>{children}</Ctx.Provider>
 }
 
 export function useDesign() {
