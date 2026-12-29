@@ -57,8 +57,8 @@ See `DECISIONS.md`.
 ## Checkpoint 2
 
 - `quadro-domain` migrated the complete editor reducer and history behavior:
-  258/258 recorded cases, 139 fresh/boundary/perturbed held-out cases, and
-  16 TypeScript tests.
+  258/258 recorded cases, fresh/boundary/perturbed held-out inputs, and 16
+  TypeScript tests.
 - `quadro-engine` exposes the verified reducer through a pure-Rust API used by
   the browser frontend.
 - `quadro-cli` reproduces the file operations and was compared against the

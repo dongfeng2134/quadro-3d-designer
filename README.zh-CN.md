@@ -53,7 +53,8 @@ python -m http.server 8000 --directory rust/quadro-web/dist --bind 127.0.0.1
 ```sh
 cargo run --manifest-path rust/quadro-cli/Cargo.toml -- inspect A0128.qdf --brief
 rust-anything gate rust/quadro-core
-rust-anything gate rust/quadro-domain --node-arg=--import=file:///<absolute-repo>/node_modules/tsx/dist/loader.mjs
+export NODE_OPTIONS="--import=file:///<absolute-repo>/node_modules/tsx/dist/loader.mjs"
+rust-anything gate rust/quadro-domain
 pnpm test
 cargo clippy --manifest-path rust/quadro-web/Cargo.toml --target wasm32-unknown-unknown --all-targets -- -D warnings
 cargo test --manifest-path rust/quadro-web/Cargo.toml --lib
