@@ -14,6 +14,7 @@ struct VertexOut {
     @location(1) world_position: vec3<f32>,
     @location(2) normal: vec3<f32>,
     @location(3) material: vec2<f32>,
+    @location(4) emissive: vec3<f32>,
 };
 
 @vertex
@@ -22,6 +23,7 @@ fn vertex(
     @location(1) color: vec3<f32>,
     @location(2) normal: vec3<f32>,
     @location(3) material: vec2<f32>,
+    @location(4) emissive: vec3<f32>,
 ) -> VertexOut {
     return VertexOut(
         camera.matrix * vec4(position, 1.0),
@@ -29,6 +31,7 @@ fn vertex(
         position,
         normal,
         material,
+        emissive,
     );
 }
 
@@ -47,7 +50,7 @@ fn fragment(input: VertexOut) -> @location(0) vec4<f32> {
     let n_dot_b = max(dot(n, light_b), 0.0);
     let irradiance =
         vec3<f32>(0.6) + vec3<f32>(n_dot_a) + vec3<f32>(0.4 * n_dot_b);
-    var radiance = irradiance * diffuse_color / PI;
+    var radiance = irradiance * diffuse_color / PI + input.emissive;
 
     let f0 = mix(vec3<f32>(0.04), base_color, vec3<f32>(metalness));
     radiance += ggx_specular(n, view_dir, light_a, roughness, f0) * n_dot_a;

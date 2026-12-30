@@ -95,6 +95,9 @@ See `DECISIONS.md`.
 - Hidden accessibility controls remain accessibility coverage; direct action
   injection is labelled reducer integration and is not accepted as proof that
   a visible control works.
+- Connector hover highlighting and clicked direction arrows use the online
+  reference's light-blue connector/cap state and 3D cylinder-and-cone geometry;
+  both states have fixed 180×180 screenshot regressions.
 
 ## Out of Scope
 

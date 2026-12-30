@@ -3,7 +3,7 @@ use crate::model::{
     ConnectorView, DesignView, QDF_SCALE, SlideView, TubeView, selection_center, snap_delta,
     translated_design,
 };
-use crate::scene::{SceneEmphasis, SceneMesh, Vertex, grid_vertices};
+use crate::scene::{ArrowMeshSpec, SceneEmphasis, SceneMesh, Vertex, grid_vertices};
 use bytemuck::{Pod, Zeroable};
 use eframe::egui::{self, Color32, CursorIcon, Pos2, Rect, Sense, Stroke};
 use egui_wgpu::wgpu::{self, util::DeviceExt};
@@ -265,19 +265,41 @@ impl Viewport {
                 || delete_rect.is_some_and(|control| control.contains(position))
         });
 
-        let arrow_views = if let (Some(_), Some(connector)) = (
-            self.connector_arrows.as_deref(),
-            selected_id.and_then(|id| {
-                design
-                    .connectors
-                    .iter()
-                    .find(|connector| connector.id == id)
-            }),
-        ) {
+        let arrow_connector = self.connector_arrows.as_deref().and_then(|id| {
+            design
+                .connectors
+                .iter()
+                .find(|connector| connector.id == id)
+        });
+        let arrow_views = if let (Some(_), Some(connector)) =
+            (self.connector_arrows.as_deref(), arrow_connector)
+        {
             screen_arrows(&self.camera, rect, design, connector, diagonal).unwrap_or_default()
         } else {
             Vec::new()
         };
+        let arrow_specs = arrow_connector
+            .map(|connector| {
+                let origin = qdf_point(connector.position);
+                arrow_views
+                    .iter()
+                    .map(|arrow| ArrowMeshSpec {
+                        origin,
+                        direction: Vec3::new(
+                            arrow.direction[0] as f32,
+                            arrow.direction[1] as f32,
+                            arrow.direction[2] as f32,
+                        )
+                        .normalize_or_zero(),
+                        color: [
+                            f32::from(arrow.color.r()) / 255.0,
+                            f32::from(arrow.color.g()) / 255.0,
+                            f32::from(arrow.color.b()) / 255.0,
+                        ],
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let mut arrow_action = None;
         for arrow in &arrow_views {
             crate::acceptance::record(
@@ -469,13 +491,16 @@ impl Viewport {
             };
             self.hovered_id = hovered.clone();
             let emphasis_key = format!(
-                "{}|{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}|{}|{}|{}|{}",
                 selected.join(","),
                 highlighted.join(","),
                 hovered.as_deref().unwrap_or_default(),
                 panel_first.unwrap_or_default(),
                 slide_first.unwrap_or_default(),
                 bridge_first.unwrap_or_default(),
+                self.connector_arrows.as_deref().unwrap_or_default(),
+                diagonal,
+                arrow_specs.len(),
             );
             if emphasis_key != self.emphasis_key {
                 self.emphasis_key = emphasis_key;
@@ -491,6 +516,7 @@ impl Viewport {
                             slide_first,
                             bridge_first,
                             camera_eye: self.camera.eye(),
+                            arrows: &arrow_specs,
                         },
                         self.revision,
                     )
@@ -512,6 +538,7 @@ impl Viewport {
                         slide_first: None,
                         bridge_first: None,
                         camera_eye,
+                        arrows: &[],
                     },
                     0,
                 )
@@ -560,7 +587,6 @@ impl Viewport {
         if selected.len() >= 2 {
             self.paint_gizmo(ui, rect, design, selected);
         }
-        paint_arrows(ui, rect, &arrow_views);
         if self.gizmo_textures.is_none() {
             self.gizmo_textures = GizmoTextures::load(ui.ctx());
         }
@@ -931,14 +957,6 @@ fn screen_arrows(
             })
             .collect(),
     )
-}
-
-fn paint_arrows(ui: &egui::Ui, viewport: Rect, arrows: &[ScreenArrow]) {
-    let painter = ui.painter().with_clip_rect(viewport);
-    for arrow in arrows {
-        painter.line_segment(arrow.shaft, Stroke::new(3.0, arrow.color));
-        painter.circle_filled(arrow.tip, 6.0, arrow.color);
-    }
 }
 
 struct GizmoTextures {
@@ -1653,7 +1671,8 @@ pub fn init(state: &egui_wgpu::RenderState) {
                     0 => Float32x3,
                     1 => Float32x3,
                     2 => Float32x3,
-                    3 => Float32x2
+                    3 => Float32x2,
+                    4 => Float32x3
                 ],
             })],
         },

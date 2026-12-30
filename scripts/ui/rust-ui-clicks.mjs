@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { PerspectiveCamera, Vector3 } from 'three'
 
 const url = process.argv[2] ?? 'http://127.0.0.1:8000'
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 390, height: 844 }
 const COLOR_HEX = {
@@ -1020,6 +1025,95 @@ async function testHighDpiControls() {
   }
 }
 
+async function testConnectorVisualParity() {
+  const connectorDesign = design(
+    [tube('t_vertical', 'blue', [0, 0, 0], [0, 4, 0, 0])],
+    [connector('c_origin', [0, 0, 0]), connector('c_top', [0, 400, 0])],
+  )
+  const info = await openPage({
+    savedState: saved(connectorDesign, 'blue', 35),
+  })
+  try {
+    const { page } = info
+    const current = await state(page)
+    const bounds = current.controls.viewport
+    const viewport = {
+      left: bounds.left,
+      top: bounds.top,
+      width: bounds.right - bounds.left,
+      height: bounds.bottom - bounds.top,
+    }
+    const projected = project(
+      viewport,
+      cameraFor(viewport),
+      [0, 400, 0],
+    )
+    const point = await logicalToCss(page, projected)
+    const clip = {
+      x: Math.round(point.x - 90),
+      y: Math.round(point.y - 90),
+      width: 180,
+      height: 180,
+    }
+    const actualDir = resolve(repoRoot, 'tests/ui/actual-rust')
+    mkdirSync(actualDir, { recursive: true })
+
+    await page.mouse.move(point.x, point.y)
+    await page.waitForTimeout(300)
+    const hoverPath = resolve(actualDir, 'connector-hover.png')
+    await page.screenshot({ path: hoverPath, clip })
+
+    await page.mouse.click(point.x, point.y)
+    await page.waitForTimeout(400)
+    const arrowsPath = resolve(actualDir, 'connector-arrows.png')
+    await page.screenshot({ path: arrowsPath, clip })
+    const arrowKeys = Object.keys((await state(page)).controls)
+      .filter(key => key.startsWith('viewport:arrow:'))
+    assert.ok(arrowKeys.length > 0, 'clicked connector did not expose direction arrows')
+
+    await page.mouse.click(point.x, point.y)
+    await page.waitForTimeout(300)
+    assert.deepEqual(
+      Object.keys((await state(page)).controls)
+        .filter(key => key.startsWith('viewport:arrow:')),
+      [],
+      'second connector click did not close direction arrows',
+    )
+    await page.mouse.click(point.x, point.y)
+    await page.waitForTimeout(400)
+    const reopenedPath = resolve(actualDir, 'connector-arrows-reopened.png')
+    await page.screenshot({ path: reopenedPath, clip })
+    assert.ok(Object.keys((await state(page)).controls).some(
+      key => key.startsWith('viewport:arrow:'),
+    ), 'third connector click did not reopen direction arrows')
+
+    for (const [baseline, actual, maximum] of [
+      ['connector-hover.png', hoverPath, 0.5],
+      ['connector-arrows.png', arrowsPath, 2.5],
+      ['connector-arrows.png', reopenedPath, 2.5],
+    ]) {
+      const result = spawnSync(
+        'python',
+        [
+          resolve(repoRoot, 'scripts/ui/image_diff.py'),
+          resolve(repoRoot, 'tests/ui/baseline', baseline),
+          actual,
+          resolve(actualDir, baseline.replace('.png', '.diff.png')),
+        ],
+        { cwd: repoRoot, encoding: 'utf8' },
+      )
+      assert.equal(result.status, 0, result.stderr || result.stdout)
+      const report = JSON.parse(result.stdout)
+      assert.ok(
+        report.mismatchPercentage <= maximum,
+        `${baseline} mismatch ${report.mismatchPercentage}% exceeds ${maximum}%`,
+      )
+    }
+  } finally {
+    await closePage(info)
+  }
+}
+
 try {
   await testRootControls()
   console.log('visible root controls: PASS')
@@ -1037,6 +1131,8 @@ try {
   console.log('visible mobile controls: PASS')
   await testHighDpiControls()
   console.log('visible high-DPI controls: PASS')
+  await testConnectorVisualParity()
+  console.log('connector hover/arrow visual parity: PASS')
   console.log('Rust browser visible-click matrix: PASS')
 } finally {
   await browser.close()

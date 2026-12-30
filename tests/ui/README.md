@@ -24,6 +24,11 @@ The `a0128` fixture has 63 tubes and 38 connectors, giving 101 parts in the
 parts list. The `rich` fixture contains a panel, slide, 45° corner and bridge
 so those object families are present in the visual regression set.
 
+The connector interaction regression also keeps two 180×180 reference crops:
+`connector-hover.png` and `connector-arrows.png`. They verify the hover
+highlight and the Three.js-style 3D cylinder-and-cone direction arrows, with
+mismatch ceilings of 0.5% and 2.5% respectively.
+
 ## Parity bar
 
 The following must match:
@@ -178,8 +183,9 @@ clicks the visible canvas, and asserts the resulting UI state. It covers every
 root toolbar control, file import/open/save/export/download flows, every
 contextual edit control for tubes, corners, slides, bridges and panels,
 multi-selection deletion, parts-list rows, mobile layout and DPR 1.25/1.5/2.
-It also fails immediately on WASM panic or page errors. It does not activate
-hidden accessibility controls or inject reducer actions.
+It also compares the connector hover and clicked-arrow crops against the
+reference images, and fails immediately on WASM panic or page errors. It does
+not activate hidden accessibility controls or inject reducer actions.
 
 Run the reducer integration regression against the static Rust package:
 

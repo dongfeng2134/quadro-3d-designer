@@ -17,6 +17,7 @@ pub struct Vertex {
     pub color: [f32; 3],
     pub normal: [f32; 3],
     pub material: [f32; 2],
+    pub emissive: [f32; 3],
 }
 
 impl Vertex {
@@ -30,6 +31,7 @@ impl Vertex {
             color,
             normal: normal.to_array(),
             material: [0.3, 0.4],
+            emissive: [0.0; 3],
         }
     }
 }
@@ -37,6 +39,13 @@ impl Vertex {
 #[derive(Clone)]
 pub struct SceneMesh {
     pub vertices: Vec<Vertex>,
+}
+
+#[derive(Clone)]
+pub struct ArrowMeshSpec {
+    pub origin: Vec3,
+    pub direction: Vec3,
+    pub color: [f32; 3],
 }
 
 pub struct SceneEmphasis<'a> {
@@ -47,6 +56,7 @@ pub struct SceneEmphasis<'a> {
     pub slide_first: Option<&'a str>,
     pub bridge_first: Option<&'a str>,
     pub camera_eye: Vec3,
+    pub arrows: &'a [ArrowMeshSpec],
 }
 
 impl SceneMesh {
@@ -66,6 +76,7 @@ impl SceneMesh {
                 slide_first: None,
                 bridge_first: None,
                 camera_eye: Vec3::new(2.0, 1.5, 2.0),
+                arrows: &[],
             },
             revision,
         )
@@ -84,6 +95,7 @@ impl SceneMesh {
             slide_first,
             bridge_first,
             camera_eye,
+            arrows,
         } = emphasis;
         let mut vertices = Vec::new();
         let is_selected = |id: &str| selected.iter().any(|item| item == id);
@@ -121,29 +133,55 @@ impl SceneMesh {
             if !connector.visible {
                 continue;
             }
-            let mut color = [34.0 / 255.0; 3];
-            if is_selected(&connector.id) {
-                color = [0.25, 0.72, 1.0];
+            let highlight = [102.0 / 255.0, 187.0 / 255.0, 1.0];
+            let amber = [245.0 / 255.0, 158.0 / 255.0, 11.0 / 255.0];
+            let (color, emissive, cap_color, cap_emissive) = if is_selected(&connector.id) {
+                (
+                    highlight,
+                    srgb_emissive(highlight, 0.6),
+                    highlight,
+                    srgb_emissive(highlight, 0.4),
+                )
             } else if is_highlighted(&connector.id) {
-                color = [0.96, 0.62, 0.04];
+                (
+                    amber,
+                    srgb_emissive(amber, 0.75),
+                    amber,
+                    srgb_emissive(amber, 0.4),
+                )
             } else if is_hovered(&connector.id) {
-                color = [0.35, 0.35, 0.35];
-            }
+                (
+                    [85.0 / 255.0; 3],
+                    srgb_emissive([1.0; 3], 0.4),
+                    highlight,
+                    srgb_emissive(highlight, 0.4),
+                )
+            } else {
+                ([34.0 / 255.0; 3], [0.0; 3], [34.0 / 255.0; 3], [0.0; 3])
+            };
             let center = qdf_point(connector.position);
             let segments = lod_segments(camera_eye, center);
             push_sphere(&mut vertices, center, TUBE_RADIUS, color, segments);
             // Three's city environment widens the source's roughness-0.3
             // reflection; 0.46 matches the effective lobe without a PMREM.
             set_material(&mut vertices[sphere_start..], [0.5, 0.46]);
+            set_emissive(&mut vertices[sphere_start..], emissive);
             let cap_start = vertices.len();
             push_connector_caps(
                 &mut vertices,
                 connector.position,
                 &design.tubes,
-                color,
+                cap_color,
                 segments,
             );
             set_material(&mut vertices[cap_start..], [0.3, 0.4]);
+            set_emissive(&mut vertices[cap_start..], cap_emissive);
+        }
+
+        for arrow in arrows {
+            let start = vertices.len();
+            push_direction_arrow(&mut vertices, arrow.origin, arrow.direction, arrow.color);
+            set_material(&mut vertices[start..], [0.0, 1.0]);
         }
 
         for corner in &design.corners {
@@ -295,6 +333,23 @@ fn set_material(vertices: &mut [Vertex], material: [f32; 2]) {
     for vertex in vertices {
         vertex.material = material;
     }
+}
+
+fn set_emissive(vertices: &mut [Vertex], emissive: [f32; 3]) {
+    for vertex in vertices {
+        vertex.emissive = emissive;
+    }
+}
+
+fn srgb_emissive(color: [f32; 3], intensity: f32) -> [f32; 3] {
+    color.map(|channel| {
+        let linear = if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        };
+        linear * intensity
+    })
 }
 
 fn state_color(
@@ -1294,6 +1349,66 @@ fn push_cylinder_segments(
     }
 }
 
+fn push_cone_segments(
+    vertices: &mut Vec<Vertex>,
+    start: Vec3,
+    end: Vec3,
+    radius: f32,
+    color: [f32; 3],
+    segments: usize,
+) {
+    let direction = end - start;
+    let length = direction.length();
+    if length < f32::EPSILON {
+        return;
+    }
+    let axis = direction / length;
+    let rotation = glam::Quat::from_rotation_arc(Vec3::Y, axis);
+    for side in 0..segments {
+        let theta0 = side as f32 / segments as f32 * std::f32::consts::TAU;
+        let theta1 = (side + 1) as f32 / segments as f32 * std::f32::consts::TAU;
+        let radial0 = rotation * Vec3::new(theta0.sin(), 0.0, theta0.cos());
+        let radial1 = rotation * Vec3::new(theta1.sin(), 0.0, theta1.cos());
+        let normal0 = (radial0 * length + axis * radius).normalize_or_zero();
+        let normal1 = (radial1 * length + axis * radius).normalize_or_zero();
+        let base0 = start + radial0 * radius;
+        let base1 = start + radial1 * radius;
+        vertices.extend([
+            Vertex::with_normal(base0, color, normal0),
+            Vertex::with_normal(base1, color, normal1),
+            Vertex::with_normal(end, color, axis),
+        ]);
+        vertices.extend([
+            Vertex::with_normal(start, color, -axis),
+            Vertex::with_normal(base1, color, -axis),
+            Vertex::with_normal(base0, color, -axis),
+        ]);
+    }
+}
+
+fn push_direction_arrow(
+    vertices: &mut Vec<Vertex>,
+    origin: Vec3,
+    direction: Vec3,
+    color: [f32; 3],
+) {
+    let direction = direction.normalize_or_zero();
+    if direction.length_squared() < f32::EPSILON {
+        return;
+    }
+    let shaft_start = origin + direction * 0.03;
+    let shaft_end = origin + direction * 0.09;
+    push_cylinder_segments(vertices, shaft_start, shaft_end, 0.005, color, 8);
+    push_cone_segments(
+        vertices,
+        shaft_end,
+        origin + direction * 0.12,
+        0.012,
+        color,
+        8,
+    );
+}
+
 #[cfg(test)]
 fn push_octahedron(vertices: &mut Vec<Vertex>, center: Vec3, radius: f32, color: [f32; 3]) {
     let x = Vec3::X * radius;
@@ -1611,6 +1726,7 @@ mod tests {
                 slide_first: None,
                 bridge_first: None,
                 camera_eye: Vec3::new(2.0, 1.5, 2.0),
+                arrows: &[],
             },
             4,
         );
@@ -1624,10 +1740,52 @@ mod tests {
                 slide_first: None,
                 bridge_first: None,
                 camera_eye: Vec3::new(2.0, 1.5, 2.0),
+                arrows: &[],
             },
             4,
         );
         assert_ne!(plain.vertices[0].color, hovered.vertices[0].color);
         assert_ne!(plain.vertices[0].color, pending.vertices[0].color);
+    }
+
+    #[test]
+    fn connector_direction_arrows_generate_3d_shaft_and_cone_geometry() {
+        let design: DesignView = serde_json::from_value(serde_json::json!({
+            "tubes": [],
+            "connectors": [],
+            "panels": [],
+            "slides": [],
+            "corners": [],
+            "bridges": []
+        }))
+        .expect("empty fixture");
+        let arrows = [ArrowMeshSpec {
+            origin: Vec3::new(0.0, 0.4, 0.0),
+            direction: Vec3::Y,
+            color: [1.0, 0.0, 0.0],
+        }];
+        let mesh = SceneMesh::from_design_with(
+            &design,
+            SceneEmphasis {
+                selected: &[],
+                highlighted: &[],
+                hovered: None,
+                panel_first: None,
+                slide_first: None,
+                bridge_first: None,
+                camera_eye: Vec3::new(2.0, 1.5, 2.0),
+                arrows: &arrows,
+            },
+            1,
+        );
+        let vertices: Vec<_> = mesh
+            .vertices
+            .iter()
+            .filter(|vertex| vertex.color == [1.0, 0.0, 0.0])
+            .collect();
+        assert!(vertices.len() >= 140);
+        assert!(vertices.iter().all(|vertex| vertex.material == [0.0, 1.0]));
+        assert!(vertices.iter().any(|vertex| vertex.position[1] >= 0.519));
+        assert!(vertices.iter().any(|vertex| vertex.position[1] <= 0.431));
     }
 }

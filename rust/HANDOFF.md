@@ -9,7 +9,9 @@
   integration tests pass, and the browser acceptance suite passes in
   Chromium, Firefox and WebKit. The visible-click matrix exercises every
   registered root/contextual control, file flows, parts rows, mobile and
-  DPR 1.25/1.5/2 without hidden DOM activation or injected actions.
+  DPR 1.25/1.5/2 without hidden DOM activation or injected actions. Connector
+  hover and clicked 3D direction arrows are also compared with reference
+  crops.
 - Fallback rate: the deliverable browser package no longer uses the
   React/Three runtime; the TypeScript tree remains as the recorded migration
   oracle and development-preview tooling.

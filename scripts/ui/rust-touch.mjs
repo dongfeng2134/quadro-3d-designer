@@ -79,6 +79,16 @@ async function touchDrag(from, to, steps = 6) {
   await page.waitForTimeout(180)
 }
 
+async function touchTap(point) {
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: point.x, y: point.y, id: 1 }],
+  })
+  await page.waitForTimeout(40)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(180)
+}
+
 function cameraFor(viewport) {
   const camera = new PerspectiveCamera(50, viewport.width / viewport.height, 0.1, 2000)
   camera.position.set(2, 1.5, 2)
@@ -137,7 +147,10 @@ try {
   const camera = cameraFor(viewport)
 
   const box = state.controls['viewport:box-select']
-  await page.touchscreen.tap((box.left + box.right) / 2, (box.top + box.bottom) / 2)
+  await touchTap({
+    x: (box.left + box.right) / 2,
+    y: (box.top + box.bottom) / 2,
+  })
   await page.waitForFunction(() => window.__QUADRO_TEST_STATE__.touchSelectionMode === true)
 
   for (const [index, group] of groups.entries()) {
