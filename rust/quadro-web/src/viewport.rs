@@ -20,6 +20,7 @@ const AXIS_COLORS: [Color32; 3] = [
     Color32::from_rgb(59, 130, 246),
 ];
 const ZOOM_STEP: f32 = 0.93;
+const ARROW_HOVER_SCALE: f32 = 1.4;
 const MSAA_SAMPLES: u32 = 4;
 
 const PRESENT_WGSL: &str = r#"
@@ -106,7 +107,6 @@ struct TransformDrag {
 #[derive(Clone)]
 struct ScreenArrow {
     direction: [f64; 3],
-    color: Color32,
     anchor: Pos2,
     shaft: [Pos2; 2],
     tip: Pos2,
@@ -121,6 +121,7 @@ pub struct Viewport {
     marquee_start: Option<Pos2>,
     drag: Option<TransformDrag>,
     connector_arrows: Option<String>,
+    hovered_arrow: Option<usize>,
     touch_selection_mode: bool,
     marquee_additive: bool,
     hovered_id: Option<String>,
@@ -138,6 +139,7 @@ impl Default for Viewport {
             marquee_start: None,
             drag: None,
             connector_arrows: None,
+            hovered_arrow: None,
             touch_selection_mode: false,
             marquee_additive: false,
             hovered_id: None,
@@ -214,6 +216,7 @@ impl Viewport {
 
         if self.connector_arrows.as_deref() != selected_id {
             self.connector_arrows = None;
+            self.hovered_arrow = None;
         }
         let pointer = response
             .interact_pointer_pos()
@@ -278,28 +281,6 @@ impl Viewport {
         } else {
             Vec::new()
         };
-        let arrow_specs = arrow_connector
-            .map(|connector| {
-                let origin = qdf_point(connector.position);
-                arrow_views
-                    .iter()
-                    .map(|arrow| ArrowMeshSpec {
-                        origin,
-                        direction: Vec3::new(
-                            arrow.direction[0] as f32,
-                            arrow.direction[1] as f32,
-                            arrow.direction[2] as f32,
-                        )
-                        .normalize_or_zero(),
-                        color: [
-                            f32::from(arrow.color.r()) / 255.0,
-                            f32::from(arrow.color.g()) / 255.0,
-                            f32::from(arrow.color.b()) / 255.0,
-                        ],
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
         let mut arrow_action = None;
         for arrow in &arrow_views {
             crate::acceptance::record(
@@ -307,20 +288,33 @@ impl Viewport {
                 Rect::from_center_size(arrow.tip, egui::vec2(20.0, 20.0)),
             );
         }
+        let hovered_arrow = pointer.and_then(|position| {
+            arrow_views
+                .iter()
+                .enumerate()
+                .filter_map(|(index, arrow)| {
+                    let scale = if self.hovered_arrow == Some(index) {
+                        ARROW_HOVER_SCALE
+                    } else {
+                        1.0
+                    };
+                    arrow_hit_score(arrow, position, scale).map(|score| (score, index))
+                })
+                .min_by(|left, right| left.0.total_cmp(&right.0))
+                .map(|(_, index)| index)
+        });
+        self.hovered_arrow = hovered_arrow;
         if response.clicked_by(egui::PointerButton::Primary)
             && !pointer_over_control
-            && let Some(position) = pointer
-            && let Some(arrow) = arrow_views.iter().find(|arrow| {
-                position.distance(arrow.anchor) > 14.0
-                    && (distance_to_segment(position, arrow.shaft[0], arrow.shaft[1]) <= 8.0
-                        || position.distance(arrow.tip) <= 10.0)
-            })
+            && let Some(index) = self.hovered_arrow
+            && let Some(arrow) = arrow_views.get(index)
         {
             arrow_action = Some(ViewportAction::AddDirection {
                 connector_id: self.connector_arrows.clone().unwrap_or_default(),
                 direction: arrow.direction,
             });
             self.connector_arrows = None;
+            self.hovered_arrow = None;
             self.marquee_start = None;
         }
 
@@ -443,6 +437,7 @@ impl Viewport {
                     });
                     self.marquee_additive = false;
                     self.connector_arrows = None;
+                    self.hovered_arrow = None;
                 }
             } else if response.clicked_by(egui::PointerButton::Primary)
                 && !pointer_over_control
@@ -462,6 +457,7 @@ impl Viewport {
                         };
                     } else {
                         self.connector_arrows = None;
+                        self.hovered_arrow = None;
                     }
                     action = Some(ViewportAction::Select { id, additive });
                     self.marquee_additive = false;
@@ -479,9 +475,47 @@ impl Viewport {
                         additive: false,
                     });
                     self.connector_arrows = None;
+                    self.hovered_arrow = None;
                 }
             }
         }
+
+        let arrow_specs = self
+            .connector_arrows
+            .as_deref()
+            .and_then(|id| {
+                design
+                    .connectors
+                    .iter()
+                    .find(|connector| connector.id == id)
+            })
+            .map(|connector| {
+                let origin = qdf_point(connector.position);
+                connector_arrow_specs(design, connector, diagonal)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (direction, color, _))| {
+                        let hovered = self.hovered_arrow == Some(index);
+                        ArrowMeshSpec {
+                            origin,
+                            direction: Vec3::new(
+                                direction[0] as f32,
+                                direction[1] as f32,
+                                direction[2] as f32,
+                            )
+                            .normalize_or_zero(),
+                            color: [
+                                f32::from(color.r()) / 255.0,
+                                f32::from(color.g()) / 255.0,
+                                f32::from(color.b()) / 255.0,
+                            ],
+                            scale: if hovered { ARROW_HOVER_SCALE } else { 1.0 },
+                            hovered,
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
 
         if self.drag.is_none() {
             let hovered = if !pointer_over_control && response.hovered() {
@@ -491,7 +525,7 @@ impl Viewport {
             };
             self.hovered_id = hovered.clone();
             let emphasis_key = format!(
-                "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
                 selected.join(","),
                 highlighted.join(","),
                 hovered.as_deref().unwrap_or_default(),
@@ -501,6 +535,7 @@ impl Viewport {
                 self.connector_arrows.as_deref().unwrap_or_default(),
                 diagonal,
                 arrow_specs.len(),
+                self.hovered_arrow.unwrap_or(usize::MAX),
             );
             if emphasis_key != self.emphasis_key {
                 self.emphasis_key = emphasis_key;
@@ -672,12 +707,13 @@ impl Viewport {
             && let Some(position) = pointer
         {
             let ray = self.camera.ray(position, rect);
-            ui.ctx()
-                .set_cursor_icon(if pick_object(design, ray).is_some() {
+            ui.ctx().set_cursor_icon(
+                if self.hovered_arrow.is_some() || pick_object(design, ray).is_some() {
                     CursorIcon::PointingHand
                 } else {
                     CursorIcon::Default
-                });
+                },
+            );
         }
 
         action
@@ -762,6 +798,20 @@ fn distance_to_segment(point: Pos2, a: Pos2, b: Pos2) -> f32 {
     }
     let t = ((point - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0);
     point.distance(a + ab * t)
+}
+
+fn arrow_hit_score(arrow: &ScreenArrow, pointer: Pos2, scale: f32) -> Option<f32> {
+    if pointer.distance(arrow.anchor) <= 14.0 * scale {
+        return None;
+    }
+    let scale_around_anchor = |point: Pos2| arrow.anchor + (point - arrow.anchor) * scale;
+    let shaft_start = scale_around_anchor(arrow.shaft[0]);
+    let shaft_end = scale_around_anchor(arrow.shaft[1]);
+    let tip = scale_around_anchor(arrow.tip);
+    let shaft_distance = distance_to_segment(pointer, shaft_start, shaft_end);
+    let tip_distance = pointer.distance(tip);
+    (shaft_distance <= 8.0 * scale || tip_distance <= 10.0 * scale)
+        .then_some(shaft_distance.min(tip_distance))
 }
 
 fn selected_object_center(design: &DesignView, id: &str) -> Option<Vec3> {
@@ -936,7 +986,7 @@ fn screen_arrows(
     Some(
         connector_arrow_specs(design, connector, diagonal)
             .into_iter()
-            .filter_map(|(direction, color, label)| {
+            .filter_map(|(direction, _, label)| {
                 let direction_scene = Vec3::new(
                     direction[0] as f32,
                     direction[1] as f32,
@@ -948,7 +998,6 @@ fn screen_arrows(
                 let tip = camera.project(center + direction_scene * 0.12, viewport)?;
                 Some(ScreenArrow {
                     direction,
-                    color,
                     anchor,
                     shaft: [start, shaft_end],
                     tip,

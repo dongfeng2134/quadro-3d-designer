@@ -46,6 +46,8 @@ pub struct ArrowMeshSpec {
     pub origin: Vec3,
     pub direction: Vec3,
     pub color: [f32; 3],
+    pub scale: f32,
+    pub hovered: bool,
 }
 
 pub struct SceneEmphasis<'a> {
@@ -180,8 +182,17 @@ impl SceneMesh {
 
         for arrow in arrows {
             let start = vertices.len();
-            push_direction_arrow(&mut vertices, arrow.origin, arrow.direction, arrow.color);
+            push_direction_arrow(
+                &mut vertices,
+                arrow.origin,
+                arrow.direction,
+                arrow.color,
+                arrow.scale,
+            );
             set_material(&mut vertices[start..], [0.0, 1.0]);
+            if arrow.hovered {
+                set_emissive(&mut vertices[start..], srgb_emissive(arrow.color, 0.8));
+            }
         }
 
         for corner in &design.corners {
@@ -1391,19 +1402,20 @@ fn push_direction_arrow(
     origin: Vec3,
     direction: Vec3,
     color: [f32; 3],
+    scale: f32,
 ) {
     let direction = direction.normalize_or_zero();
     if direction.length_squared() < f32::EPSILON {
         return;
     }
-    let shaft_start = origin + direction * 0.03;
-    let shaft_end = origin + direction * 0.09;
-    push_cylinder_segments(vertices, shaft_start, shaft_end, 0.005, color, 8);
+    let shaft_start = origin + direction * (0.03 * scale);
+    let shaft_end = origin + direction * (0.09 * scale);
+    push_cylinder_segments(vertices, shaft_start, shaft_end, 0.005 * scale, color, 8);
     push_cone_segments(
         vertices,
         shaft_end,
-        origin + direction * 0.12,
-        0.012,
+        origin + direction * (0.12 * scale),
+        0.012 * scale,
         color,
         8,
     );
@@ -1763,6 +1775,8 @@ mod tests {
             origin: Vec3::new(0.0, 0.4, 0.0),
             direction: Vec3::Y,
             color: [1.0, 0.0, 0.0],
+            scale: 1.0,
+            hovered: false,
         }];
         let mesh = SceneMesh::from_design_with(
             &design,
@@ -1787,5 +1801,42 @@ mod tests {
         assert!(vertices.iter().all(|vertex| vertex.material == [0.0, 1.0]));
         assert!(vertices.iter().any(|vertex| vertex.position[1] >= 0.519));
         assert!(vertices.iter().any(|vertex| vertex.position[1] <= 0.431));
+
+        let hovered_arrows = [ArrowMeshSpec {
+            origin: Vec3::new(0.0, 0.4, 0.0),
+            direction: Vec3::Y,
+            color: [1.0, 0.0, 0.0],
+            scale: 1.4,
+            hovered: true,
+        }];
+        let hovered = SceneMesh::from_design_with(
+            &design,
+            SceneEmphasis {
+                selected: &[],
+                highlighted: &[],
+                hovered: None,
+                panel_first: None,
+                slide_first: None,
+                bridge_first: None,
+                camera_eye: Vec3::new(2.0, 1.5, 2.0),
+                arrows: &hovered_arrows,
+            },
+            1,
+        );
+        let hovered_vertices: Vec<_> = hovered
+            .vertices
+            .iter()
+            .filter(|vertex| vertex.color == [1.0, 0.0, 0.0])
+            .collect();
+        assert!(
+            hovered_vertices
+                .iter()
+                .any(|vertex| vertex.position[1] >= 0.567)
+        );
+        assert!(
+            hovered_vertices
+                .iter()
+                .any(|vertex| vertex.emissive[0] > 0.0)
+        );
     }
 }

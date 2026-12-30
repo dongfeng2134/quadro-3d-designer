@@ -130,6 +130,15 @@ try {
   }, { design, selectedColor: 'random', selectedLength: 35 })
   await page.goto(url)
   await page.waitForFunction(() => window.__QUADRO_TEST_STATE__ !== undefined)
+  await page.waitForFunction(() => {
+    const state = window.__QUADRO_TEST_STATE__
+    const box = state?.controls?.['viewport:box-select']
+    return box &&
+      box.left >= 0 &&
+      box.top >= 0 &&
+      box.right <= window.innerWidth &&
+      box.bottom <= window.innerHeight
+  }, null, { polling: 100, timeout: 30000 })
   await page.waitForTimeout(300)
 
   let state = await page.evaluate(() => window.__QUADRO_TEST_STATE__)

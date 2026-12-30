@@ -145,6 +145,21 @@ async function openPage({
   await page.waitForFunction(() => window.__QUADRO_TEST_STATE__ !== undefined, {
     timeout: 30000,
   })
+  await page.waitForFunction(() => {
+    const app = window.__QUADRO_TEST_STATE__
+    const viewport = app?.controls?.viewport
+    if (!viewport) return false
+    const signature = [
+      viewport.left,
+      viewport.top,
+      viewport.right,
+      viewport.bottom,
+      app.pixelsPerPoint,
+    ].join('|')
+    if (window.__QUADRO_STABLE_VIEWPORT__ === signature) return true
+    window.__QUADRO_STABLE_VIEWPORT__ = signature
+    return false
+  }, null, { polling: 150, timeout: 30000 })
   await page.waitForTimeout(300)
   errorsByPage.set(page, errors)
   return { context, page, errors }
@@ -1043,12 +1058,17 @@ async function testConnectorVisualParity() {
       width: bounds.right - bounds.left,
       height: bounds.bottom - bounds.top,
     }
+    const camera = cameraFor(viewport)
     const projected = project(
       viewport,
-      cameraFor(viewport),
+      camera,
       [0, 400, 0],
     )
     const point = await logicalToCss(page, projected)
+    const bottomPoint = await logicalToCss(
+      page,
+      project(viewport, camera, [0, 0, 0]),
+    )
     const clip = {
       x: Math.round(point.x - 90),
       y: Math.round(point.y - 90),
@@ -1071,6 +1091,18 @@ async function testConnectorVisualParity() {
       .filter(key => key.startsWith('viewport:arrow:'))
     assert.ok(arrowKeys.length > 0, 'clicked connector did not expose direction arrows')
 
+    const plusY = await visualRect(page, 'viewport:arrow:+Y')
+    assert.ok(plusY, 'missing +Y arrow control')
+    await page.mouse.move(
+      (plusY.left + plusY.right) / 2,
+      (plusY.top + plusY.bottom) / 2,
+    )
+    await page.waitForTimeout(300)
+    const arrowHoverPath = resolve(actualDir, 'connector-arrow-hover.png')
+    await page.screenshot({ path: arrowHoverPath, clip })
+
+    await page.mouse.move(point.x, point.y)
+    await page.waitForTimeout(250)
     await page.mouse.click(point.x, point.y)
     await page.waitForTimeout(300)
     assert.deepEqual(
@@ -1087,10 +1119,21 @@ async function testConnectorVisualParity() {
       key => key.startsWith('viewport:arrow:'),
     ), 'third connector click did not reopen direction arrows')
 
+    await page.mouse.click(bottomPoint.x, bottomPoint.y)
+    await page.waitForTimeout(350)
+    assert.equal((await state(page)).selectedId, 'c_origin')
+    await page.mouse.click(point.x, point.y)
+    await page.waitForTimeout(350)
+    assert.equal((await state(page)).selectedId, 'c_top')
+    const fromBottomPath = resolve(actualDir, 'connector-arrows-from-bottom.png')
+    await page.screenshot({ path: fromBottomPath, clip })
+
     for (const [baseline, actual, maximum] of [
       ['connector-hover.png', hoverPath, 0.5],
       ['connector-arrows.png', arrowsPath, 2.5],
+      ['connector-arrow-hover.png', arrowHoverPath, 2.5],
       ['connector-arrows.png', reopenedPath, 2.5],
+      ['connector-arrows.png', fromBottomPath, 2.5],
     ]) {
       const result = spawnSync(
         'python',

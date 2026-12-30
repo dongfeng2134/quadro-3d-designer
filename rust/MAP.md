@@ -97,7 +97,9 @@ See `DECISIONS.md`.
   a visible control works.
 - Connector hover highlighting and clicked direction arrows use the online
   reference's light-blue connector/cap state and 3D cylinder-and-cone geometry;
-  both states have fixed 180×180 screenshot regressions.
+  the arrow hover scale/emissive state is matched, and switching from a bottom
+  to a top connector keeps arrows anchored at the newly selected connector.
+  All three connector states have fixed 180×180 screenshot regressions.
 
 ## Out of Scope
 

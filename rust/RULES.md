@@ -2,3 +2,4 @@
 
 - Browser UI regressions must click or drag the visible canvas at the on-screen coordinates and compare the resulting behavior; hidden accessibility controls and injected actions may test accessibility or reducers but never prove that visible controls work.
 - Hovering a connector must match the reference highlight, and clicking it must show the original Three.js 3D cylinder-and-cone direction arrows with matching colors, scale, and hit targets rather than 2D screen dots.
+- Hovering a direction arrow must scale it 1.4x with emissive highlighting, and changing the selected connector must redraw the arrows at that newly selected connector before presenting the frame.
