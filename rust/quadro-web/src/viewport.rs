@@ -10,6 +10,7 @@ use egui_wgpu::wgpu::{self, util::DeviceExt};
 use glam::{Mat4, Vec2, Vec3};
 use serde_json::Value;
 use std::sync::Arc;
+use wasm_bindgen::JsCast;
 
 const HANDLE_PIXELS: f32 = 13.0;
 const DRAG_THRESHOLD: f32 = 4.0;
@@ -124,6 +125,7 @@ pub struct Viewport {
     marquee_additive: bool,
     hovered_id: Option<String>,
     emphasis_key: String,
+    gizmo_textures: Option<GizmoTextures>,
 }
 
 impl Default for Viewport {
@@ -140,6 +142,7 @@ impl Default for Viewport {
             marquee_additive: false,
             hovered_id: None,
             emphasis_key: String::new(),
+            gizmo_textures: None,
         }
     }
 }
@@ -558,7 +561,11 @@ impl Viewport {
             self.paint_gizmo(ui, rect, design, selected);
         }
         paint_arrows(ui, rect, &arrow_views);
-        paint_axes(ui, rect, self.camera);
+        if self.gizmo_textures.is_none() {
+            self.gizmo_textures = GizmoTextures::load(ui.ctx());
+        }
+        let camera = self.camera;
+        paint_axes(ui, rect, camera, self.gizmo_textures.as_mut());
 
         let button_fill = Color32::from_rgb(70, 79, 92);
         let zoom_plus = zoom_button(ui, zoom_plus_rect, "+", "quadro-zoom-in");
@@ -934,7 +941,204 @@ fn paint_arrows(ui: &egui::Ui, viewport: Rect, arrows: &[ScreenArrow]) {
     }
 }
 
-fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera) {
+struct GizmoTextures {
+    positive_sources: [egui::ColorImage; 3],
+    negative_sources: [egui::ColorImage; 3],
+    positive: [egui::TextureHandle; 3],
+    negative: [egui::TextureHandle; 3],
+    positive_keys: [[i32; 4]; 3],
+    negative_keys: [[i32; 4]; 3],
+}
+
+impl GizmoTextures {
+    fn load(ctx: &egui::Context) -> Option<Self> {
+        let labels = ["X", "Y", "Z"];
+        let mut positive_sources = Vec::with_capacity(3);
+        let mut negative_sources = Vec::with_capacity(3);
+        let mut positive = Vec::with_capacity(3);
+        let mut negative = Vec::with_capacity(3);
+        for (index, label) in labels.into_iter().enumerate() {
+            let color = AXIS_COLORS[index];
+            let positive_source = canvas_gizmo_head_image(color, Some(label))?;
+            let negative_source = canvas_gizmo_head_image(color, None)?;
+            positive_sources.push(positive_source.clone());
+            negative_sources.push(negative_source.clone());
+            positive.push(ctx.load_texture(
+                format!("quadro-axis-{label}"),
+                positive_source,
+                egui::TextureOptions::NEAREST,
+            ));
+            negative.push(ctx.load_texture(
+                format!("quadro-axis-negative-{label}"),
+                negative_source,
+                egui::TextureOptions::NEAREST,
+            ));
+        }
+        Some(Self {
+            positive_sources: positive_sources.try_into().ok()?,
+            negative_sources: negative_sources.try_into().ok()?,
+            positive: positive.try_into().ok()?,
+            negative: negative.try_into().ok()?,
+            positive_keys: [[i32::MIN; 4]; 3],
+            negative_keys: [[i32::MIN; 4]; 3],
+        })
+    }
+}
+
+fn canvas_gizmo_head_image(color: Color32, label: Option<&str>) -> Option<egui::ColorImage> {
+    const SIZE: u32 = 64;
+    let document = web_sys::window()?.document()?;
+    let source: web_sys::HtmlCanvasElement =
+        document.create_element("canvas").ok()?.dyn_into().ok()?;
+    source.set_width(SIZE);
+    source.set_height(SIZE);
+    let context: web_sys::CanvasRenderingContext2d =
+        source.get_context("2d").ok()??.dyn_into().ok()?;
+    context.set_fill_style_str(&format!("rgb({},{},{})", color.r(), color.g(), color.b()));
+    context.begin_path();
+    context
+        .arc(32.0, 32.0, 16.0, 0.0, std::f64::consts::TAU)
+        .ok()?;
+    context.close_path();
+    context.fill();
+    if let Some(label) = label {
+        context.set_font("18px Inter var, Arial, sans-serif");
+        context.set_text_align("center");
+        context.set_fill_style_str("white");
+        let _ = context.fill_text(label, 32.0, 41.0);
+    }
+    let image_data = context
+        .get_image_data(0.0, 0.0, SIZE as f64, SIZE as f64)
+        .ok()?;
+    let data = image_data.data();
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        [SIZE as usize, SIZE as usize],
+        &data.0,
+    ))
+}
+
+fn mip_chain(source: &egui::ColorImage) -> Vec<Vec<[f32; 4]>> {
+    let decode = |value: u8| {
+        let normalized = f32::from(value) / 255.0;
+        let linear = if normalized <= 0.04045 {
+            normalized / 12.92
+        } else {
+            ((normalized + 0.055) / 1.055).powf(2.4)
+        };
+        linear * 255.0
+    };
+    let rgba = |pixel: Color32| {
+        let [red, green, blue, alpha] = pixel.to_srgba_unmultiplied();
+        [decode(red), decode(green), decode(blue), f32::from(alpha)]
+    };
+    let mut levels: Vec<Vec<[f32; 4]>> = vec![source.pixels().iter().copied().map(rgba).collect()];
+    let mut size = source.resolution()[0];
+    while size > 1 {
+        let Some(previous) = levels.last() else {
+            break;
+        };
+        let next_size = (size / 2).max(1);
+        let mut next = vec![[0.0; 4]; next_size * next_size];
+        for y in 0..next_size {
+            for x in 0..next_size {
+                for dy in 0..2 {
+                    for dx in 0..2 {
+                        let source_x = (x * 2 + dx).min(size - 1);
+                        let source_y = (y * 2 + dy).min(size - 1);
+                        let sample = previous[source_y * size + source_x];
+                        let target = &mut next[y * next_size + x];
+                        for channel in 0..4 {
+                            target[channel] += sample[channel] * 0.25;
+                        }
+                    }
+                }
+            }
+        }
+        levels.push(next);
+        size = next_size;
+    }
+    levels
+}
+
+fn sample_bilinear(level: &[[f32; 4]], size: usize, u: f32, v: f32) -> [f32; 4] {
+    let max = size.saturating_sub(1) as f32;
+    let x = (u * size as f32 - 0.5).clamp(0.0, max);
+    let y = (v * size as f32 - 0.5).clamp(0.0, max);
+    let x0 = x.floor() as usize;
+    let y0 = y.floor() as usize;
+    let x1 = (x0 + 1).min(size - 1);
+    let y1 = (y0 + 1).min(size - 1);
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let p00 = level[y0 * size + x0];
+    let p10 = level[y0 * size + x1];
+    let p01 = level[y1 * size + x0];
+    let p11 = level[y1 * size + x1];
+    std::array::from_fn(|channel| {
+        (p00[channel] * (1.0 - fx) + p10[channel] * fx) * (1.0 - fy)
+            + (p01[channel] * (1.0 - fx) + p11[channel] * fx) * fy
+    })
+}
+
+fn render_gizmo_head(
+    source: &egui::ColorImage,
+    center_px: Vec2,
+    size_px: u32,
+    lod_bias: f32,
+    alpha_threshold: f32,
+) -> ([i32; 4], egui::ColorImage) {
+    let left = (center_px.x - size_px as f32 * 0.5).floor() as i32;
+    let top = (center_px.y - size_px as f32 * 0.5).floor() as i32;
+    let mips = mip_chain(source);
+    let lod = ((64.0 / size_px as f32).log2() + lod_bias).max(0.0);
+    let low = (lod.floor() as usize).min(mips.len() - 1);
+    let high = (low + 1).min(mips.len() - 1);
+    let blend = lod - low as f32;
+    let mut pixels = Vec::with_capacity((size_px * size_px) as usize);
+    for y in 0..size_px {
+        for x in 0..size_px {
+            let u = (left as f32 + x as f32 + 0.5 - (center_px.x - size_px as f32 * 0.5))
+                / size_px as f32;
+            let v = (top as f32 + y as f32 + 0.5 - (center_px.y - size_px as f32 * 0.5))
+                / size_px as f32;
+            let a = sample_bilinear(&mips[low], 64 >> low, u, v);
+            let b = sample_bilinear(&mips[high], 64 >> high, u, v);
+            let color: [f32; 4] =
+                std::array::from_fn(|channel| a[channel] * (1.0 - blend) + b[channel] * blend);
+            let encode = |value: f32| {
+                let linear = (value / 255.0).clamp(0.0, 1.0);
+                let srgb = if linear <= 0.0031308 {
+                    linear * 12.92
+                } else {
+                    1.055 * linear.powf(1.0 / 2.4) - 0.055
+                };
+                srgb * 255.0
+            };
+            let alpha = color[3] / 255.0;
+            pixels.push(if alpha < alpha_threshold {
+                Color32::TRANSPARENT
+            } else {
+                Color32::from_rgba_unmultiplied(
+                    encode(color[0]).round().clamp(0.0, 255.0) as u8,
+                    encode(color[1]).round().clamp(0.0, 255.0) as u8,
+                    encode(color[2]).round().clamp(0.0, 255.0) as u8,
+                    color[3].round().clamp(0.0, 255.0) as u8,
+                )
+            });
+        }
+    }
+    (
+        [
+            left,
+            top,
+            (center_px.x * 256.0).round() as i32,
+            (center_px.y * 256.0).round() as i32,
+        ],
+        egui::ColorImage::new([size_px as usize, size_px as usize], pixels),
+    )
+}
+
+fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera, textures: Option<&mut GizmoTextures>) {
     let painter = ui.painter().with_clip_rect(viewport);
     let anchor = egui::pos2(viewport.left() + 60.0, viewport.bottom() - 60.0);
     let axes = [Vec3::X, Vec3::Y, Vec3::Z];
@@ -945,38 +1149,112 @@ fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera) {
     });
 
     for (index, vector) in vectors.into_iter().enumerate().rev() {
-        painter.line_segment(
-            [anchor, anchor + vector],
-            Stroke::new(2.8, AXIS_COLORS[index]),
-        );
+        let normal = egui::vec2(-vector.y, vector.x).normalized() * 1.5;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                anchor - normal,
+                anchor + normal,
+                anchor + vector + normal,
+                anchor + vector - normal,
+            ],
+            AXIS_COLORS[index],
+            Stroke::NONE,
+        ));
     }
-    for index in 0..3 {
-        let negative = anchor - vectors[index];
-        let color = AXIS_COLORS[index];
-        painter.circle_filled(
-            negative,
-            7.5,
-            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 191),
-        );
-    }
-    for (index, vector) in vectors.into_iter().enumerate() {
-        let positive = anchor + vector;
-        let color = AXIS_COLORS[index];
-        painter.circle_filled(positive, 10.0, color);
-        painter.text(
-            positive + egui::vec2(0.0, 1.0),
-            egui::Align2::CENTER_CENTER,
-            labels[index],
-            egui::FontId::new(11.25, egui::FontFamily::Name("Quadro Bold".into())),
-            Color32::WHITE,
-        );
+    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    if let Some(textures) = textures {
+        let pixels_per_point = ui.ctx().pixels_per_point();
+        for index in 0..3 {
+            let center = anchor - vectors[index] - egui::vec2(0.0, 0.15);
+            let center_px = Vec2::new(center.x * pixels_per_point, center.y * pixels_per_point);
+            let size_px = (30.0 * pixels_per_point).round().max(1.0) as u32;
+            let (key, image) = render_gizmo_head(
+                &textures.negative_sources[index],
+                center_px,
+                size_px,
+                -0.18,
+                0.4,
+            );
+            if textures.negative_keys[index] != key {
+                textures.negative[index].set(image, egui::TextureOptions::NEAREST);
+                textures.negative_keys[index] = key;
+            }
+            painter.image(
+                textures.negative[index].id(),
+                egui::Rect::from_min_size(
+                    egui::pos2(
+                        key[0] as f32 / pixels_per_point,
+                        key[1] as f32 / pixels_per_point,
+                    ),
+                    egui::vec2(
+                        size_px as f32 / pixels_per_point,
+                        size_px as f32 / pixels_per_point,
+                    ),
+                ),
+                uv,
+                Color32::from_white_alpha(191),
+            );
+        }
+        for index in 0..3 {
+            let center = anchor + vectors[index] - egui::vec2(0.0, 0.15);
+            let center_px = Vec2::new(center.x * pixels_per_point, center.y * pixels_per_point);
+            let size_px = (40.0 * pixels_per_point).round().max(1.0) as u32;
+            let (key, image) = render_gizmo_head(
+                &textures.positive_sources[index],
+                center_px,
+                size_px,
+                0.12,
+                0.3,
+            );
+            if textures.positive_keys[index] != key {
+                textures.positive[index].set(image, egui::TextureOptions::NEAREST);
+                textures.positive_keys[index] = key;
+            }
+            painter.image(
+                textures.positive[index].id(),
+                egui::Rect::from_min_size(
+                    egui::pos2(
+                        key[0] as f32 / pixels_per_point,
+                        key[1] as f32 / pixels_per_point,
+                    ),
+                    egui::vec2(
+                        size_px as f32 / pixels_per_point,
+                        size_px as f32 / pixels_per_point,
+                    ),
+                ),
+                uv,
+                Color32::WHITE,
+            );
+        }
+    } else {
+        for index in 0..3 {
+            let negative = anchor - vectors[index];
+            let color = AXIS_COLORS[index];
+            painter.circle_filled(
+                negative,
+                7.5,
+                Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 191),
+            );
+        }
+        for (index, vector) in vectors.into_iter().enumerate() {
+            let positive = anchor + vector;
+            let color = AXIS_COLORS[index];
+            painter.circle_filled(positive, 10.0, color);
+            painter.text(
+                positive + egui::vec2(0.0, 1.0),
+                egui::Align2::CENTER_CENTER,
+                labels[index],
+                egui::FontId::new(11.25, egui::FontFamily::Name("Quadro Bold".into())),
+                Color32::WHITE,
+            );
+        }
     }
 }
 
 fn zoom_button(ui: &egui::Ui, rect: Rect, label: &str, id: &str) -> egui::Response {
     let response = ui.interact(rect, ui.scope_id().with(id), Sense::click());
     let fill = if response.hovered() {
-        Color32::from_rgb(90, 97, 110)
+        Color32::from_rgb(55, 65, 81)
     } else {
         Color32::from_rgb(70, 79, 92)
     };

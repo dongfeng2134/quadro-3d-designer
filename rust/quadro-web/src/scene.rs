@@ -112,7 +112,8 @@ impl SceneMesh {
                 color = mix_color(color, [1.0, 1.0, 1.0], 0.32);
             }
             push_tube(&mut vertices, tube, color, camera_eye);
-            set_material(&mut vertices[start..], [0.3, 0.4]);
+            // Effective lobe after Three's city PMREM reflection on 0.4 roughness.
+            set_material(&mut vertices[start..], [0.3, 0.508]);
         }
 
         for connector in &design.connectors {

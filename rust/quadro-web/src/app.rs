@@ -1980,12 +1980,31 @@ impl eframe::App for QuadroApp {
             } else {
                 edge_height + 1.0
             };
-            egui::Panel::bottom("quadro-parts")
+            let parts_panel = egui::Panel::bottom("quadro-parts")
                 .exact_size(parts_height)
-                .frame(egui::Frame::new().fill(BG))
+                .show_separator_line(false)
+                .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin {
+                    left: 0,
+                    right: 0,
+                    top: 1,
+                    bottom: 0,
+                }))
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| self.draw_parts(ui));
                 });
+            let parts_rect = parts_panel.response.rect;
+            ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("quadro-mobile-parts-border"),
+            ))
+            .rect_filled(
+                egui::Rect::from_min_max(
+                    parts_rect.left_top(),
+                    egui::pos2(parts_rect.right(), parts_rect.top() + 1.0),
+                ),
+                0.0,
+                GRAY_800,
+            );
             let toolbar_panel = egui::Panel::bottom("quadro-toolbar")
                 .exact_size(edge_height)
                 .frame(panel_frame())
@@ -2816,15 +2835,6 @@ fn draw_mobile_scrollbar(
         0.0,
         GRAY_800,
     );
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            egui::pos2(panel_rect.left(), bottom),
-            egui::pos2(panel_rect.right(), bottom + 1.0),
-        ),
-        0.0,
-        GRAY_800,
-    );
-
     let track = egui::Rect::from_min_max(
         egui::pos2(panel_rect.right() - 15.0, top + 1.0),
         egui::pos2(panel_rect.right(), bottom),
