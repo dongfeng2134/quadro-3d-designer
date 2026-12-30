@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "build:rust-web": "cargo run --manifest-path rust/xtask/Cargo.toml -- build",
     "test:rust-web": "cargo test --manifest-path rust/quadro-web/Cargo.toml --lib",
+    "test:rust-ui-clicks": "node scripts/ui/rust-ui-clicks.mjs",
     "cli:rust": "cargo run --manifest-path rust/quadro-cli/Cargo.toml --"
   },
   "dependencies": {

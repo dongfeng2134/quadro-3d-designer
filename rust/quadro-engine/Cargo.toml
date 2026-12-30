@@ -16,6 +16,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 quadro-core = { path = "../quadro-core", default-features = false }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 

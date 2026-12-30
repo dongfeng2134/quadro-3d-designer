@@ -39,6 +39,8 @@ const design = {
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await context.newPage()
+const pageErrors = []
+page.on('pageerror', error => pageErrors.push(error.message))
 
 async function state() {
   return page.evaluate(() => window.__QUADRO_TEST_STATE__)
@@ -58,7 +60,21 @@ async function mouseDrag(from, to, { button = 'left', steps = 6 } = {}) {
 }
 
 async function clickControl(key) {
-  const rect = (await state()).controls[key]
+  const rect = await page.evaluate(key => {
+    const app = window.__QUADRO_TEST_STATE__
+    const rect = app.controls[key]
+    if (!rect) return null
+    const canvas = document.querySelector('canvas')
+    const bounds = canvas.getBoundingClientRect()
+    const scaleX = app.pixelsPerPoint * bounds.width / canvas.width
+    const scaleY = app.pixelsPerPoint * bounds.height / canvas.height
+    return {
+      left: bounds.left + rect.left * scaleX,
+      top: bounds.top + rect.top * scaleY,
+      right: bounds.left + rect.right * scaleX,
+      bottom: bounds.top + rect.bottom * scaleY,
+    }
+  }, key)
   assert.ok(rect, `missing control rect: ${key}`)
   const x = (rect.left + rect.right) / 2
   const y = (rect.top + rect.bottom) / 2
@@ -183,7 +199,10 @@ try {
   assert.deepEqual(positions(await state()), freeMoved)
   assert.equal((await state()).selectedIds.length, 6)
 
+  const beforeZoom = await page.screenshot()
   await clickControl('viewport:zoom-in')
+  const afterZoom = await page.screenshot()
+  assert.notDeepEqual(afterZoom, beforeZoom, 'zoom-in had no visible effect')
   assert.deepEqual(positions(await state()), freeMoved)
 
   const selectionPage = await context.newPage()
@@ -249,21 +268,37 @@ try {
   await selectionPage.waitForTimeout(160)
   selectionState = await selectionPage.evaluate(() => window.__QUADRO_TEST_STATE__)
   assert.equal(selectionState.selectedId, 'p_pick')
-  await selectionPage.evaluate(() => {
-    const button = [...document.querySelectorAll('#quadro-a11y button')]
-      .find(item => ['Glass', '玻璃'].includes(item.textContent))
-    if (!button) throw new Error('accessible glass-material button missing')
-    button.click()
+  const materialPoint = await selectionPage.evaluate(() => {
+    const app = window.__QUADRO_TEST_STATE__
+    const rect = app.controls['panel:material:glass']
+    const canvas = document.querySelector('canvas')
+    const bounds = canvas.getBoundingClientRect()
+    const scaleX = app.pixelsPerPoint * bounds.width / canvas.width
+    const scaleY = app.pixelsPerPoint * bounds.height / canvas.height
+    return {
+      x: bounds.left + (rect.left + rect.right) * 0.5 * scaleX,
+      y: bounds.top + (rect.top + rect.bottom) * 0.5 * scaleY,
+    }
   })
+  await selectionPage.mouse.click(materialPoint.x, materialPoint.y)
   await selectionPage.waitForFunction(
     () => window.__QUADRO_TEST_STATE__.design.panels[0].material === 'glass',
   )
-  await selectionPage.evaluate(() => {
-    const row = [...document.querySelectorAll('#quadro-a11y [role="button"]')]
-      .find(item => item.textContent.includes('40×40cm'))
-    if (!row) throw new Error('accessible panel row missing')
-    row.click()
+  const panelRow = await selectionPage.evaluate(() => {
+    const app = window.__QUADRO_TEST_STATE__
+    const key = Object.keys(app.controls)
+      .find(key => key.startsWith('parts:panel:') && !key.startsWith('parts:panel-color:'))
+    const rect = app.controls[key]
+    const canvas = document.querySelector('canvas')
+    const bounds = canvas.getBoundingClientRect()
+    const scaleX = app.pixelsPerPoint * bounds.width / canvas.width
+    const scaleY = app.pixelsPerPoint * bounds.height / canvas.height
+    return {
+      x: bounds.left + (rect.left + rect.right) * 0.5 * scaleX,
+      y: bounds.top + (rect.top + rect.bottom) * 0.5 * scaleY,
+    }
   })
+  await selectionPage.mouse.click(panelRow.x, panelRow.y)
   await selectionPage.waitForFunction(
     () => window.__QUADRO_TEST_STATE__.highlightedIds.includes('p_pick'),
   )
@@ -281,12 +316,19 @@ try {
   await selectionPage.reload()
   await selectionPage.waitForFunction(() => window.__QUADRO_TEST_STATE__ !== undefined)
   await selectionPage.waitForTimeout(250)
-  await selectionPage.evaluate(() => {
-    const button = [...document.querySelectorAll('#quadro-a11y button')]
-      .find(item => ['green', '绿'].includes(item.textContent))
-    if (!button) throw new Error('accessible green button missing')
-    button.click()
+  const greenPoint = await selectionPage.evaluate(() => {
+    const app = window.__QUADRO_TEST_STATE__
+    const rect = app.controls['color:green']
+    const canvas = document.querySelector('canvas')
+    const bounds = canvas.getBoundingClientRect()
+    const scaleX = app.pixelsPerPoint * bounds.width / canvas.width
+    const scaleY = app.pixelsPerPoint * bounds.height / canvas.height
+    return {
+      x: bounds.left + (rect.left + rect.right) * 0.5 * scaleX,
+      y: bounds.top + (rect.top + rect.bottom) * 0.5 * scaleY,
+    }
   })
+  await selectionPage.mouse.click(greenPoint.x, greenPoint.y)
   await selectionPage.waitForTimeout(180)
   const persisted = await selectionPage.evaluate(() => JSON.parse(localStorage.getItem('quadro-autosave')))
   assert.equal(persisted.selectedColor, 'green')
@@ -324,12 +366,19 @@ try {
   await filePage.goto(url)
   await filePage.waitForFunction(() => window.__QUADRO_TEST_STATE__ !== undefined)
   await filePage.waitForTimeout(250)
-  await filePage.evaluate(() => {
-    const button = [...document.querySelectorAll('#quadro-a11y button')]
-      .find(item => ['New file…', '新建文件…'].includes(item.textContent))
-    if (!button) throw new Error('accessible new-file button missing')
-    button.click()
+  const newFilePoint = await filePage.evaluate(() => {
+    const app = window.__QUADRO_TEST_STATE__
+    const rect = app.controls['file:new']
+    const canvas = document.querySelector('canvas')
+    const bounds = canvas.getBoundingClientRect()
+    const scaleX = app.pixelsPerPoint * bounds.width / canvas.width
+    const scaleY = app.pixelsPerPoint * bounds.height / canvas.height
+    return {
+      x: bounds.left + (rect.left + rect.right) * 0.5 * scaleX,
+      y: bounds.top + (rect.top + rect.bottom) * 0.5 * scaleY,
+    }
   })
+  await filePage.mouse.click(newFilePoint.x, newFilePoint.y)
   await filePage.waitForFunction(() => window.__WRITE_COUNT__ === 1)
 
   const writeDesignOne = { ...design, tubes: design.tubes.map(tube => ({ ...tube })) }
@@ -368,6 +417,7 @@ try {
   assert.equal(lastWritten.tubes[2].id, 't_write')
   await fileContext.close()
 
+  assert.deepEqual(pageErrors, [], 'page errors')
   console.log('Rust browser marquee/gizmo/snap/camera: PASS')
 } finally {
   await browser.close()

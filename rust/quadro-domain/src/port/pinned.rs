@@ -31,6 +31,7 @@
 #![allow(dead_code)]
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The generators' states, `None` until the first draw. The process has one set, as Python has:
@@ -53,10 +54,16 @@ fn var<T: std::str::FromStr>(name: &str) -> Option<T> {
     std::env::var(name).ok()?.parse().ok()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn real_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn real_ms() -> f64 {
+    js_sys::Date::now()
 }
 
 /// Milliseconds since the Unix epoch, like JS `Date.now()`.

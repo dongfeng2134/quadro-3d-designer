@@ -82,6 +82,7 @@ pub struct QuadroApp {
     toast_deadline: Option<f64>,
     random_color_texture: egui::TextureHandle,
     github_texture: egui::TextureHandle,
+    pixels_per_point: f32,
 }
 
 impl QuadroApp {
@@ -128,7 +129,7 @@ impl QuadroApp {
             revision: 0,
             id_seed: 1_000_000.0,
             language,
-            browser: BrowserBridge::default(),
+            browser: BrowserBridge::new(cc.egui_ctx.clone()),
             linked_file: None,
             autosave_status: AutoSaveStatus::Idle,
             autosave_pending: false,
@@ -141,6 +142,7 @@ impl QuadroApp {
             toast_deadline: None,
             random_color_texture,
             github_texture,
+            pixels_per_point: cc.egui_ctx.pixels_per_point(),
         };
         app.revision = 1;
         app.viewport.set_scene(
@@ -201,6 +203,9 @@ impl QuadroApp {
             "selectedLength": self.model.selected_length,
             "diagonal": self.model.diagonal,
             "curved": self.model.curved,
+            "panelFirstTube": self.model.panel_first_tube,
+            "slideFirstTube": self.model.slide_first_tube,
+            "bridgeFirstTube": self.model.bridge_first_tube,
             "toast": self.model.toast,
             "history": {
                 "past": self.model.past.len(),
@@ -211,7 +216,9 @@ impl QuadroApp {
                 Language::Zh => "zh",
             },
             "preview": self.preview,
+            "pixelsPerPoint": self.pixels_per_point,
             "touchSelectionMode": self.viewport.touch_selection_mode(),
+            "partsCollapsed": self.parts_collapsed,
             "hoveredId": self.viewport.hovered_id(),
             "controls": crate::acceptance::snapshot(),
         });
@@ -1179,28 +1186,26 @@ impl QuadroApp {
                     } else {
                         self.text("Add 45° Corner", "添加 45° 拐角")
                     };
-                    if ui
-                        .add_sized(
-                            [ui.available_width(), 28.0],
-                            egui::Button::new(label).fill(if self.model.diagonal {
-                                ACCENT
-                            } else {
-                                Color32::from_rgb(55, 65, 81)
-                            }),
-                        )
-                        .clicked()
-                    {
+                    let diagonal = ui.add_sized(
+                        [ui.available_width(), 28.0],
+                        egui::Button::new(label).fill(if self.model.diagonal {
+                            ACCENT
+                        } else {
+                            Color32::from_rgb(55, 65, 81)
+                        }),
+                    );
+                    crate::acceptance::record("connector:diagonal", diagonal.rect);
+                    if diagonal.clicked() {
                         self.dispatch(json!({ "type": "TOGGLE_DIAGONAL" }));
                     }
                 }
                 let mut curved = self.model.curved;
-                if ui
-                    .checkbox(
-                        &mut curved,
-                        self.text("Curved (Half-circle)", "弯管（半圆）"),
-                    )
-                    .changed()
-                {
+                let curved_response = ui.checkbox(
+                    &mut curved,
+                    self.text("Curved (Half-circle)", "弯管（半圆）"),
+                );
+                crate::acceptance::record("connector:curved", curved_response.rect);
+                if curved_response.changed() {
                     self.dispatch(json!({ "type": "TOGGLE_CURVED" }));
                 }
             });
@@ -1224,21 +1229,20 @@ impl QuadroApp {
                             .size(11.0),
                         );
                     }
-                    if ui
-                        .add_sized(
-                            [ui.available_width(), 30.0],
-                            egui::Button::new(match self.language {
-                                Language::En => {
-                                    format!("Delete {} items", self.model.selected_ids.len())
-                                }
-                                Language::Zh => {
-                                    format!("删除 {} 个", self.model.selected_ids.len())
-                                }
-                            })
-                            .fill(Color32::from_rgb(185, 28, 28)),
-                        )
-                        .clicked()
-                    {
+                    let delete = ui.add_sized(
+                        [ui.available_width(), 30.0],
+                        egui::Button::new(match self.language {
+                            Language::En => {
+                                format!("Delete {} items", self.model.selected_ids.len())
+                            }
+                            Language::Zh => {
+                                format!("删除 {} 个", self.model.selected_ids.len())
+                            }
+                        })
+                        .fill(Color32::from_rgb(185, 28, 28)),
+                    );
+                    crate::acceptance::record("selection:delete", delete.rect);
+                    if delete.clicked() {
                         self.dispatch(json!({ "type": "DELETE_SELECTED" }));
                     }
                 },
@@ -1372,7 +1376,7 @@ impl QuadroApp {
         };
         if let Some(tube) = self.selected_tube().cloned() {
             section(ui, self.text("Edit Tube", "编辑管子"), |ui| {
-                self.draw_color_edit(ui, true, Some(&tube.color), |color, this| {
+                self.draw_color_edit(ui, "tube:color", true, Some(&tube.color), |color, this| {
                     this.dispatch(json!({
                         "type": "EDIT_TUBE_COLOR",
                         "tubeId": selected_id,
@@ -1381,20 +1385,19 @@ impl QuadroApp {
                 });
                 if tube.curved.unwrap_or(false) {
                     ui.columns(2, |columns| {
-                        if columns[0]
-                            .button(self.text("↺ Left 90°", "↺ 左转 90°"))
-                            .clicked()
-                        {
+                        let rotate_left = columns[0].button(self.text("↺ Left 90°", "↺ 左转 90°"));
+                        crate::acceptance::record("tube:rotate-left", rotate_left.rect);
+                        if rotate_left.clicked() {
                             self.dispatch(json!({
                                 "type": "ROTATE_CURVE",
                                 "tubeId": selected_id,
                                 "direction": -1,
                             }));
                         }
-                        if columns[1]
-                            .button(self.text("↻ Right 90°", "↻ 右转 90°"))
-                            .clicked()
-                        {
+                        let rotate_right =
+                            columns[1].button(self.text("↻ Right 90°", "↻ 右转 90°"));
+                        crate::acceptance::record("tube:rotate-right", rotate_right.rect);
+                        if rotate_right.clicked() {
                             self.dispatch(json!({
                                 "type": "ROTATE_CURVE",
                                 "tubeId": selected_id,
@@ -1403,137 +1406,152 @@ impl QuadroApp {
                         }
                     });
                 }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 28.0],
-                        egui::Button::new(if self.model.panel_first_tube.is_some() {
-                            self.text("Select 2nd Tube", "选择第二根管子")
-                        } else {
-                            self.text("Add Panel", "添加面板")
-                        })
-                        .fill(Color32::from_rgb(146, 64, 14)),
-                    )
-                    .clicked()
-                {
+                let add_panel = ui.add_sized(
+                    [ui.available_width(), 28.0],
+                    egui::Button::new(if self.model.panel_first_tube.is_some() {
+                        self.text("Select 2nd Tube", "选择第二根管子")
+                    } else {
+                        self.text("Add Panel", "添加面板")
+                    })
+                    .fill(Color32::from_rgb(146, 64, 14)),
+                );
+                crate::acceptance::record("tube:add-panel", add_panel.rect);
+                if add_panel.clicked() {
                     self.dispatch(json!({ "type": "ADD_PANEL", "tubeId": selected_id }));
                 }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 28.0],
-                        egui::Button::new(if self.model.slide_first_tube.is_some() {
-                            self.text("Select Vertical Tube", "选择竖直管子")
-                        } else {
-                            self.text("Add Slide", "添加滑梯")
-                        })
-                        .fill(Color32::from_rgb(15, 118, 110)),
-                    )
-                    .clicked()
-                {
+                let add_slide = ui.add_sized(
+                    [ui.available_width(), 28.0],
+                    egui::Button::new(if self.model.slide_first_tube.is_some() {
+                        self.text("Select Vertical Tube", "选择竖直管子")
+                    } else {
+                        self.text("Add Slide", "添加滑梯")
+                    })
+                    .fill(Color32::from_rgb(15, 118, 110)),
+                );
+                crate::acceptance::record("tube:add-slide", add_slide.rect);
+                if add_slide.clicked() {
                     self.dispatch(json!({ "type": "ADD_SLIDE", "tubeId": selected_id }));
                 }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 28.0],
-                        egui::Button::new(if self.model.bridge_first_tube.is_some() {
-                            self.text("Select Parallel Tube", "选择平行管子")
-                        } else {
-                            self.text("Add Bridge", "添加吊桥")
-                        })
-                        .fill(Color32::from_rgb(120, 53, 15)),
-                    )
-                    .clicked()
-                {
+                let add_bridge = ui.add_sized(
+                    [ui.available_width(), 28.0],
+                    egui::Button::new(if self.model.bridge_first_tube.is_some() {
+                        self.text("Select Parallel Tube", "选择平行管子")
+                    } else {
+                        self.text("Add Bridge", "添加吊桥")
+                    })
+                    .fill(Color32::from_rgb(120, 53, 15)),
+                );
+                crate::acceptance::record("tube:add-bridge", add_bridge.rect);
+                if add_bridge.clicked() {
                     self.dispatch(json!({ "type": "ADD_BRIDGE", "tubeId": selected_id }));
                 }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 30.0],
-                        egui::Button::new(self.text("Delete Tube", "删除管子"))
-                            .fill(Color32::from_rgb(185, 28, 28)),
-                    )
-                    .clicked()
-                {
+                let delete_tube = ui.add_sized(
+                    [ui.available_width(), 30.0],
+                    egui::Button::new(self.text("Delete Tube", "删除管子"))
+                        .fill(Color32::from_rgb(185, 28, 28)),
+                );
+                crate::acceptance::record("tube:delete", delete_tube.rect);
+                if delete_tube.clicked() {
                     self.dispatch(json!({ "type": "DELETE_SELECTED" }));
                 }
             });
         } else if self.selected_corner().is_some() {
             section(ui, self.text("Edit Corner", "编辑拐角"), |ui| {
-                if ui.button(self.text("Flip Direction", "翻转方向")).clicked() {
+                let flip = ui.button(self.text("Flip Direction", "翻转方向"));
+                crate::acceptance::record("corner:flip", flip.rect);
+                if flip.clicked() {
                     self.dispatch(json!({
                         "type": "FLIP_CORNER",
                         "cornerId": selected_id,
                     }));
                 }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 30.0],
-                        egui::Button::new(self.text("Delete Corner", "删除拐角"))
-                            .fill(Color32::from_rgb(185, 28, 28)),
-                    )
-                    .clicked()
-                {
+                let delete = ui.add_sized(
+                    [ui.available_width(), 30.0],
+                    egui::Button::new(self.text("Delete Corner", "删除拐角"))
+                        .fill(Color32::from_rgb(185, 28, 28)),
+                );
+                crate::acceptance::record("corner:delete", delete.rect);
+                if delete.clicked() {
                     self.dispatch(json!({ "type": "DELETE_SELECTED" }));
                 }
             });
         } else if let Some(slide) = self.selected_slide().cloned() {
             section(ui, self.text("Edit Slide", "编辑滑梯"), |ui| {
-                self.draw_color_edit(ui, false, Some(&slide.color), |color, this| {
-                    this.dispatch(json!({
-                        "type": "EDIT_SLIDE_COLOR",
-                        "slideId": selected_id,
-                        "color": color,
-                    }));
-                });
-                if ui.button(self.text("Flip Direction", "翻转方向")).clicked() {
+                self.draw_color_edit(
+                    ui,
+                    "slide:color",
+                    false,
+                    Some(&slide.color),
+                    |color, this| {
+                        this.dispatch(json!({
+                            "type": "EDIT_SLIDE_COLOR",
+                            "slideId": selected_id,
+                            "color": color,
+                        }));
+                    },
+                );
+                let flip = ui.button(self.text("Flip Direction", "翻转方向"));
+                crate::acceptance::record("slide:flip", flip.rect);
+                if flip.clicked() {
                     self.dispatch(json!({ "type": "FLIP_SLIDE", "slideId": selected_id }));
                 }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 30.0],
-                        egui::Button::new(self.text("Delete Slide", "删除滑梯"))
-                            .fill(Color32::from_rgb(185, 28, 28)),
-                    )
-                    .clicked()
-                {
+                let delete = ui.add_sized(
+                    [ui.available_width(), 30.0],
+                    egui::Button::new(self.text("Delete Slide", "删除滑梯"))
+                        .fill(Color32::from_rgb(185, 28, 28)),
+                );
+                crate::acceptance::record("slide:delete", delete.rect);
+                if delete.clicked() {
                     self.dispatch(json!({ "type": "DELETE_SELECTED" }));
                 }
             });
         } else if let Some(bridge) = self.selected_bridge().cloned() {
             section(ui, self.text("Edit Bridge", "编辑吊桥"), |ui| {
-                self.draw_color_edit(ui, false, Some(&bridge.color), |color, this| {
-                    this.dispatch(json!({
-                        "type": "EDIT_BRIDGE_COLOR",
-                        "bridgeId": selected_id,
-                        "color": color,
-                    }));
-                });
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 30.0],
-                        egui::Button::new(self.text("Delete Bridge", "删除吊桥"))
-                            .fill(Color32::from_rgb(185, 28, 28)),
-                    )
-                    .clicked()
-                {
+                self.draw_color_edit(
+                    ui,
+                    "bridge:color",
+                    false,
+                    Some(&bridge.color),
+                    |color, this| {
+                        this.dispatch(json!({
+                            "type": "EDIT_BRIDGE_COLOR",
+                            "bridgeId": selected_id,
+                            "color": color,
+                        }));
+                    },
+                );
+                let delete = ui.add_sized(
+                    [ui.available_width(), 30.0],
+                    egui::Button::new(self.text("Delete Bridge", "删除吊桥"))
+                        .fill(Color32::from_rgb(185, 28, 28)),
+                );
+                crate::acceptance::record("bridge:delete", delete.rect);
+                if delete.clicked() {
                     self.dispatch(json!({ "type": "DELETE_SELECTED" }));
                 }
             });
         } else if let Some(panel) = self.selected_panel().cloned() {
             section(ui, self.text("Edit Panel", "编辑面板"), |ui| {
-                self.draw_color_edit(ui, false, Some(&panel.color), |color, this| {
-                    this.dispatch(json!({
-                        "type": "EDIT_PANEL_COLOR",
-                        "panelId": selected_id,
-                        "color": color,
-                    }));
-                });
+                self.draw_color_edit(
+                    ui,
+                    "panel:color",
+                    false,
+                    Some(&panel.color),
+                    |color, this| {
+                        this.dispatch(json!({
+                            "type": "EDIT_PANEL_COLOR",
+                            "panelId": selected_id,
+                            "color": color,
+                        }));
+                    },
+                );
                 ui.columns(3, |columns| {
                     for (index, (key, en, zh)) in MATERIALS.into_iter().enumerate() {
                         let active = panel.material.as_deref().unwrap_or("solid") == key;
-                        if columns[index % 3]
-                            .selectable_label(active, self.text(en, zh))
-                            .clicked()
-                        {
+                        let material =
+                            columns[index % 3].selectable_label(active, self.text(en, zh));
+                        crate::acceptance::record(&format!("panel:material:{key}"), material.rect);
+                        if material.clicked() {
                             self.dispatch(json!({
                                 "type": "SET_PANEL_MATERIAL",
                                 "panelId": selected_id,
@@ -1542,44 +1560,45 @@ impl QuadroApp {
                         }
                     }
                 });
-                if panel.material.as_deref() == Some("rainbow")
-                    && ui
-                        .button(match self.language {
-                            Language::En => format!(
-                                "Stripes: {}",
-                                if panel.rainbow_vertical.unwrap_or(false) {
-                                    "Vertical"
-                                } else {
-                                    "Horizontal"
-                                }
-                            ),
-                            Language::Zh => format!(
-                                "条纹方向：{}",
-                                if panel.rainbow_vertical.unwrap_or(false) {
-                                    "竖直"
-                                } else {
-                                    "水平"
-                                }
-                            ),
-                        })
-                        .clicked()
-                {
-                    self.dispatch(json!({
-                        "type": "TOGGLE_RAINBOW_DIR",
-                        "panelId": selected_id,
-                    }));
+                if panel.material.as_deref() == Some("rainbow") {
+                    let direction = ui.button(match self.language {
+                        Language::En => format!(
+                            "Stripes: {}",
+                            if panel.rainbow_vertical.unwrap_or(false) {
+                                "Vertical"
+                            } else {
+                                "Horizontal"
+                            }
+                        ),
+                        Language::Zh => format!(
+                            "条纹方向：{}",
+                            if panel.rainbow_vertical.unwrap_or(false) {
+                                "竖直"
+                            } else {
+                                "水平"
+                            }
+                        ),
+                    });
+                    crate::acceptance::record("panel:rainbow-direction", direction.rect);
+                    if direction.clicked() {
+                        self.dispatch(json!({
+                            "type": "TOGGLE_RAINBOW_DIR",
+                            "panelId": selected_id,
+                        }));
+                    }
                 }
-                if ui.button(self.text("Flip Side", "翻转朝向")).clicked() {
+                let flip = ui.button(self.text("Flip Side", "翻转朝向"));
+                crate::acceptance::record("panel:flip", flip.rect);
+                if flip.clicked() {
                     self.dispatch(json!({ "type": "FLIP_PANEL", "panelId": selected_id }));
                 }
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 30.0],
-                        egui::Button::new(self.text("Delete Panel", "删除面板"))
-                            .fill(Color32::from_rgb(185, 28, 28)),
-                    )
-                    .clicked()
-                {
+                let delete = ui.add_sized(
+                    [ui.available_width(), 30.0],
+                    egui::Button::new(self.text("Delete Panel", "删除面板"))
+                        .fill(Color32::from_rgb(185, 28, 28)),
+                );
+                crate::acceptance::record("panel:delete", delete.rect);
+                if delete.clicked() {
                     self.dispatch(json!({ "type": "DELETE_SELECTED" }));
                 }
             });
@@ -1589,6 +1608,7 @@ impl QuadroApp {
     fn draw_color_edit(
         &mut self,
         ui: &mut egui::Ui,
+        key_prefix: &str,
         names: bool,
         active: Option<&str>,
         mut apply: impl FnMut(&'static str, &mut Self),
@@ -1597,22 +1617,21 @@ impl QuadroApp {
             for (name, hex, color) in COLORS {
                 let value = if names { name } else { hex };
                 let selected = active == Some(value);
-                if ui
-                    .add(
-                        egui::Button::new("")
-                            .fill(color)
-                            .min_size(egui::vec2(26.0, 26.0))
-                            .stroke(Stroke::new(
-                                if selected { 2.0 } else { 1.0 },
-                                if selected {
-                                    Color32::WHITE
-                                } else {
-                                    Color32::from_gray(60)
-                                },
-                            )),
-                    )
-                    .clicked()
-                {
+                let response = ui.add(
+                    egui::Button::new("")
+                        .fill(color)
+                        .min_size(egui::vec2(26.0, 26.0))
+                        .stroke(Stroke::new(
+                            if selected { 2.0 } else { 1.0 },
+                            if selected {
+                                Color32::WHITE
+                            } else {
+                                Color32::from_gray(60)
+                            },
+                        )),
+                );
+                crate::acceptance::record(&format!("{key_prefix}:{name}"), response.rect);
+                if response.clicked() {
                     apply(if names { name } else { hex }, self);
                 }
             }
@@ -1659,28 +1678,31 @@ impl QuadroApp {
             );
             for group in self.parts.tube_groups.clone() {
                 let ids = group.ids.clone();
-                if tube_group_row(
+                let row = tube_group_row(
                     ui,
                     group.length,
                     group.count,
                     is_highlighted(&self.model.highlighted_ids, &ids),
-                )
-                .clicked()
-                {
+                );
+                crate::acceptance::record(&format!("parts:tube:{}", group.length), row.rect);
+                if row.clicked() {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
                 for color in group.colors.clone() {
                     let ids = color.ids.clone();
-                    if parts_color_row(
+                    let row = parts_color_row(
                         ui,
                         color_from_name(&color.color),
                         self.color_name(&color.color),
                         color.count,
                         is_highlighted(&self.model.highlighted_ids, &ids),
                         false,
-                    )
-                    .clicked()
-                    {
+                    );
+                    crate::acceptance::record(
+                        &format!("parts:tube-color:{}:{}", group.length, color.color),
+                        row.rect,
+                    );
+                    if row.clicked() {
                         self.dispatch(json!({
                             "type": "SET_HIGHLIGHT",
                             "ids": ids,
@@ -1701,28 +1723,28 @@ impl QuadroApp {
             );
             for group in self.parts.connector_groups.clone() {
                 let ids = group.ids.clone();
-                if connector_part_row(
+                let row = connector_part_row(
                     ui,
                     &self.connector_label(&group.key),
                     group.count,
                     is_highlighted(&self.model.highlighted_ids, &ids),
                     &group.directions,
-                )
-                .clicked()
-                {
+                );
+                crate::acceptance::record(&format!("parts:connector:{}", group.key), row.rect);
+                if row.clicked() {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
             }
             if !self.parts.corner_ids.is_empty() {
                 let ids = self.parts.corner_ids.clone();
-                if corner_part_row(
+                let row = corner_part_row(
                     ui,
                     self.text("45° Corner", "45° 拐角"),
                     ids.len(),
                     is_highlighted(&self.model.highlighted_ids, &ids),
-                )
-                .clicked()
-                {
+                );
+                crate::acceptance::record("parts:corner", row.rect);
+                if row.clicked() {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
             }
@@ -1739,18 +1761,18 @@ impl QuadroApp {
             );
             for group in self.parts.panel_groups.clone() {
                 let ids = group.ids.clone();
-                if panel_group_row(
+                let row = panel_group_row(
                     ui,
                     &group.size,
                     is_highlighted(&self.model.highlighted_ids, &ids),
-                )
-                .clicked()
-                {
+                );
+                crate::acceptance::record(&format!("parts:panel:{}", group.size), row.rect);
+                if row.clicked() {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
                 for (color, count, ids) in group.colors {
                     let rgba = color_rgba(&color);
-                    if parts_color_row(
+                    let row = parts_color_row(
                         ui,
                         Color32::from_rgba_unmultiplied(
                             (rgba[0] * 255.0) as u8,
@@ -1762,9 +1784,12 @@ impl QuadroApp {
                         count,
                         is_highlighted(&self.model.highlighted_ids, &ids),
                         true,
-                    )
-                    .clicked()
-                    {
+                    );
+                    crate::acceptance::record(
+                        &format!("parts:panel-color:{}:{color}", group.size),
+                        row.rect,
+                    );
+                    if row.clicked() {
                         self.dispatch(json!({
                             "type": "SET_HIGHLIGHT",
                             "ids": ids,
@@ -1949,6 +1974,7 @@ impl eframe::App for QuadroApp {
         crate::acceptance::begin_frame();
         self.process_browser_events();
         let ctx = ui.ctx().clone();
+        self.pixels_per_point = ctx.pixels_per_point();
         self.update_autosave(&ctx);
         let shortcuts = ctx.input(|input| {
             (

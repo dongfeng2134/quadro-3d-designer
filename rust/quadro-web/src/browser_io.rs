@@ -1,3 +1,4 @@
+use eframe::egui;
 use serde::Deserialize;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -257,12 +258,20 @@ extern "C" {
     fn has_file_system_access() -> bool;
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct BrowserBridge {
     events: Rc<RefCell<Vec<BrowserEvent>>>,
+    ctx: egui::Context,
 }
 
 impl BrowserBridge {
+    pub fn new(ctx: egui::Context) -> Self {
+        Self {
+            events: Rc::new(RefCell::new(Vec::new())),
+            ctx,
+        }
+    }
+
     pub fn poll(&self) -> Option<BrowserEvent> {
         self.events.borrow_mut().pop()
     }
@@ -287,22 +296,27 @@ impl BrowserBridge {
 
     pub fn pick_file(&self) {
         let events = Rc::clone(&self.events);
+        let ctx = self.ctx.clone();
         spawn_local(async move {
             let result = pick_text_file().await;
             push_payload(events, result, false);
+            ctx.request_repaint();
         });
     }
 
     pub fn open_linked_file(&self) {
         let events = Rc::clone(&self.events);
+        let ctx = self.ctx.clone();
         spawn_local(async move {
             let result = open_linked_file().await;
             push_payload(events, result, true);
+            ctx.request_repaint();
         });
     }
 
     pub fn link_save_file(&self, text: &str) {
         let events = Rc::clone(&self.events);
+        let ctx = self.ctx.clone();
         let text = text.to_owned();
         spawn_local(async move {
             match link_save_file(&text).await {
@@ -318,15 +332,18 @@ impl BrowserBridge {
                         .push(BrowserEvent::Error(format!("{error:?}")));
                 }
             }
+            ctx.request_repaint();
         });
     }
 
     pub fn write_linked_file(&self, text: &str) {
         let events = Rc::clone(&self.events);
+        let ctx = self.ctx.clone();
         let text = text.to_owned();
         spawn_local(async move {
             let written = matches!(write_linked_file(&text).await, Ok(value) if value.as_bool() == Some(true));
             events.borrow_mut().push(BrowserEvent::LinkedWrite(written));
+            ctx.request_repaint();
         });
     }
 

@@ -35,7 +35,18 @@
       await init();
       const canvas = document.querySelector('#editor');
       canvas.hidden = false;
+      const syncCanvasSize = () => {
+        const scale = window.devicePixelRatio || 1;
+        const width = Math.max(1, Math.round(canvas.clientWidth * scale));
+        const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+      };
+      syncCanvasSize();
       await start(canvas);
+      syncCanvasSize();
+      new ResizeObserver(syncCanvasSize).observe(canvas);
+      window.addEventListener('resize', syncCanvasSize);
       document.querySelector('#status').remove();
     } catch (error) {
       document.querySelector('#editor').hidden = true;

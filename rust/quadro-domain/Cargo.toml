@@ -17,6 +17,9 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "
 rusty_alloc-api = "2.6"
 quadro-core = { path = "../quadro-core", default-features = false }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+
 [build-dependencies]
 napi-build = "2"
 

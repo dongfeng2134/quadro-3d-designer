@@ -163,22 +163,34 @@ alone does not prove an operation.
 The Rust/WASM shell exposes:
 
 - `window.__QUADRO_TEST_STATE__`: design, selection, history counts, language,
-  and exact egui control rectangles under `controls`;
+  DPR, and exact egui control rectangles under `controls`;
 - `window.__QUADRO_PUSH_ACTION__`: queues the same reducer action that the
   corresponding toolbar control dispatches.
 
-Run the operation regression against the static Rust package:
+Run the authoritative visible-click matrix against the static Rust package:
+
+```sh
+node scripts/ui/rust-ui-clicks.mjs http://127.0.0.1:8000
+```
+
+This suite converts egui control rectangles to on-screen CSS coordinates,
+clicks the visible canvas, and asserts the resulting UI state. It covers every
+root toolbar control, file import/open/save/export/download flows, every
+contextual edit control for tubes, corners, slides, bridges and panels,
+multi-selection deletion, parts-list rows, mobile layout and DPR 1.25/1.5/2.
+It also fails immediately on WASM panic or page errors. It does not activate
+hidden accessibility controls or inject reducer actions.
+
+Run the reducer integration regression against the static Rust package:
 
 ```sh
 node scripts/ui/rust-operations.mjs http://127.0.0.1:8000
 ```
 
-It covers tube creation, undo/redo, a four-tube rectangle, panel creation and
-material edits, slide and bridge creation, protected boundary deletion,
-panel deletion followed by tube deletion, clear confirmation and autosave
-persistence. It uses real canvas pointer input for the accessible controls,
-the 3D connector arrows, Undo/Redo and the clear dialog; bulk reducer-driven
-flows are retained for the remaining object families.
+It starts from visible canvas clicks, then uses direct actions for several
+multi-step reducer/domain flows such as protected-boundary deletion. This is
+state-transition coverage, not proof that a visible control is clickable;
+`rust-ui-clicks.mjs` is the UI click gate.
 
 Run the marquee/gizmo/camera interaction regression:
 
@@ -199,9 +211,9 @@ Run the touch regression:
 node scripts/ui/rust-touch.mjs http://127.0.0.1:8000
 ```
 
-This uses a touch-enabled Chromium context. It enters the explicit touch box
-mode, performs two additive marquee selections, verifies the six-object
-selection and drags the gizmo with touch input.
+This uses a touch-enabled Chromium context at DPR 3. It enters the explicit
+touch box mode, performs two additive marquee selections, verifies the
+six-object selection and drags the gizmo with touch input.
 
 Run the rendering and cross-engine smoke checks:
 
@@ -212,5 +224,5 @@ node scripts/ui/rust-browsers.mjs http://127.0.0.1:8000
 
 The WebGL check launches Chromium with WebGPU disabled. The browser smoke
 starts the static package in Chromium, Firefox and Playwright WebKit, waits
-for the Rust test state and activates an accessible editor control. Desktop
+for the Rust test state and performs a real visible-canvas click. Desktop
 WebKit is not an iOS Safari hardware result.

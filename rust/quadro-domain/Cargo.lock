@@ -306,6 +306,7 @@ dependencies = [
 name = "quadro-domain"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "napi",
  "napi-build",
  "napi-derive",

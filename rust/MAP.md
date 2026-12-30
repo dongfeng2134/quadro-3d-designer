@@ -83,6 +83,19 @@ See `DECISIONS.md`.
 - Remaining validation risk: Safari/iOS and physical Android GPUs have not
   been exercised. Desktop WebKit is not a substitute for iOS Safari.
 
+## Checkpoint 3
+
+- All visible canvas controls are covered by real pointer clicks in
+  `scripts/ui/rust-ui-clicks.mjs`, including root settings, file
+  import/open/save/export, every contextual object editor, parts rows,
+  multi-selection deletion, mobile and high-DPR Chrome.
+- The visible-click suite caught and fixed a WASM panic in the generated
+  clock fallback, a missing repaint after asynchronous file selection, and a
+  canvas-backing/DPR mismatch that separated drawn controls from hit areas.
+- Hidden accessibility controls remain accessibility coverage; direct action
+  injection is labelled reducer integration and is not accepted as proof that
+  a visible control works.
+
 ## Out of Scope
 
 - Native desktop packaging.

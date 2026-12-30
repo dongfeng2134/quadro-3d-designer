@@ -169,3 +169,25 @@ evidence for the delivered product. A strict whole-app `app lift` is not
 claimed. If that process is required later, the user must decide each
 remainder item in `rust-anything obligations . --check`.
 
+## ADR-012: Verify visible UI through real canvas pointer events
+
+Status: accepted (2026-12-30)
+
+Context: Hidden accessibility controls and injected reducer actions can prove
+that an operation handler exists, but they do not prove that the control a
+user sees is clickable. They previously allowed a WASM clock panic, a
+DPR-dependent coordinate mismatch and an import flow that never repainted to
+pass browser regression.
+
+Decision: Treat `scripts/ui/rust-ui-clicks.mjs` as the visible UI click gate.
+Convert egui control rectangles to on-screen CSS coordinates through
+`pixelsPerPoint` and the actual canvas backing size, click the canvas, assert
+the resulting user-visible state, and fail immediately on WASM/page errors.
+Run the matrix at desktop/mobile sizes and high DPR. Keep the hidden
+accessibility tree for accessibility semantics and direct actions for reducer
+integration; neither may satisfy a visible-control requirement.
+
+Consequences: Every visible control and contextual editor family needs a real
+canvas click case. A passing screenshot, accessibility activation or reducer
+case is not evidence that the visible control works.
+

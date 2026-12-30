@@ -96,11 +96,7 @@ for (const control of [
   assert.ok(current.controls[control], `missing control rect: ${control}`)
 }
 
-browser(
-  'eval',
-  `(()=>{const button=[...document.querySelectorAll('#quadro-a11y button')].find(item=>['green','绿'].includes(item.textContent));if(!button)throw new Error('accessible green button missing');button.click();return true})()`,
-)
-browser('wait', '160')
+clickControl('color:green')
 assert.equal(state().selectedColor, 'green')
 
 clickControl('color:red')
@@ -133,11 +129,7 @@ assert.equal(state().design.tubes.length, 1)
 
 // The 45-degree flow uses 3D diagonal arrows and removes the axis directions.
 assert.ok(state().controls['viewport:arrow:+X'])
-browser(
-  'eval',
-  `(()=>{const button=[...document.querySelectorAll('#quadro-a11y button')].find(item=>item.textContent.includes('45°'));if(!button)throw new Error('accessible 45-degree button missing');button.click();return true})()`,
-)
-browser('wait', '180')
+clickControl('connector:diagonal')
 current = state()
 assert.equal(current.diagonal, true)
 assert.ok(current.controls['viewport:arrow:+X+Y'])
@@ -257,4 +249,6 @@ assert.equal(browser('eval', `localStorage.getItem('quadro-autosave')`), savedBe
 
 browser('close')
 
-console.log('Rust browser operations: PASS')
+// The remaining multi-step flows exercise reducer/domain integration after
+// visible clicks have established the starting state.
+console.log('Rust browser reducer integration: PASS')

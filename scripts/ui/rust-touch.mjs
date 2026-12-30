@@ -51,11 +51,14 @@ const groups = [
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 3,
   hasTouch: true,
   isMobile: true,
 })
 const page = await context.newPage()
 const cdp = await context.newCDPSession(page)
+const pageErrors = []
+page.on('pageerror', error => pageErrors.push(error.message))
 
 async function touchDrag(from, to, steps = 6) {
   await cdp.send('Input.dispatchTouchEvent', {
@@ -176,6 +179,7 @@ try {
   assert.equal(state.selectedIds.length, 6)
 
   await page.screenshot({ path: 'tests/ui/actual-rust-touch.png' })
+  assert.deepEqual(pageErrors, [], 'page errors')
   console.log('Rust browser touch selection/gizmo: PASS')
 } finally {
   await browser.close()
