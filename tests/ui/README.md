@@ -187,9 +187,10 @@ contextual edit control for tubes, corners, slides, bridges and panels,
 multi-selection deletion, parts-list rows, mobile layout and DPR 1.25/1.5/2.
 It also compares the connector hover and clicked-arrow crops against the
 reference images, cycles arrows closed/reopened, verifies selecting a top
-connector after a bottom connector keeps arrows at the top, and fails
-immediately on WASM panic or page errors. It does not activate hidden
-accessibility controls or inject reducer actions.
+connector after a bottom connector keeps arrows at the top—including a short
+pointer jitter that exceeds the marquee threshold but starts on the connector—
+and fails immediately on WASM panic or page errors. It does not activate
+hidden accessibility controls or inject reducer actions.
 
 Run the reducer integration regression against the static Rust package:
 

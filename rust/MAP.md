@@ -99,6 +99,8 @@ See `DECISIONS.md`.
   reference's light-blue connector/cap state and 3D cylinder-and-cone geometry;
   the arrow hover scale/emissive state is matched, and switching from a bottom
   to a top connector keeps arrows anchored at the newly selected connector.
+  Short pointer jitter that starts on an object is treated as a click instead
+  of silently retaining the old selection.
   All three connector states have fixed 180×180 screenshot regressions.
 
 ## Out of Scope

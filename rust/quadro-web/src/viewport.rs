@@ -14,6 +14,7 @@ use wasm_bindgen::JsCast;
 
 const HANDLE_PIXELS: f32 = 13.0;
 const DRAG_THRESHOLD: f32 = 4.0;
+const CLICK_SLOP: f32 = 10.0;
 const AXIS_COLORS: [Color32; 3] = [
     Color32::from_rgb(239, 68, 68),
     Color32::from_rgb(34, 197, 94),
@@ -178,6 +179,32 @@ impl Viewport {
         }
     }
 
+    fn select_at_position(
+        &mut self,
+        design: &DesignView,
+        position: Pos2,
+        rect: Rect,
+        additive: bool,
+    ) -> ViewportAction {
+        let ray = self.camera.ray(position, rect);
+        let id = pick_object(design, ray);
+        if !additive
+            && let Some(id) = id.as_deref()
+            && design.connectors.iter().any(|connector| connector.id == id)
+        {
+            self.connector_arrows = if self.connector_arrows.as_deref() == Some(id) {
+                None
+            } else {
+                Some(id.to_owned())
+            };
+            self.hovered_arrow = None;
+        } else {
+            self.connector_arrows = None;
+            self.hovered_arrow = None;
+        }
+        ViewportAction::Select { id, additive }
+    }
+
     pub fn set_scene(
         &mut self,
         design: &DesignView,
@@ -221,13 +248,16 @@ impl Viewport {
         let pointer = response
             .interact_pointer_pos()
             .or_else(|| response.hover_pos());
-        let (has_touches, multi_touch, scroll) = ui.input(|input| {
-            (
-                input.any_touches(),
-                input.multi_touch(),
-                input.smooth_scroll_delta.y,
-            )
-        });
+        let (has_touches, multi_touch, scroll, primary_pressed, primary_released) =
+            ui.input(|input| {
+                (
+                    input.any_touches(),
+                    input.multi_touch(),
+                    input.smooth_scroll_delta.y,
+                    input.pointer.primary_pressed(),
+                    input.pointer.primary_released(),
+                )
+            });
         let additive = ui.input(|input| {
             input.modifiers.shift || input.modifiers.ctrl || input.modifiers.command
         });
@@ -267,6 +297,14 @@ impl Viewport {
                 || pivot_rect.is_some_and(|control| control.contains(position))
                 || delete_rect.is_some_and(|control| control.contains(position))
         });
+        let allow_marquee = !has_touches || self.touch_selection_mode;
+        if allow_marquee
+            && primary_pressed
+            && !pointer_over_control
+            && let Some(position) = pointer
+        {
+            self.marquee_start = Some(position);
+        }
 
         let arrow_connector = self.connector_arrows.as_deref().and_then(|id| {
             design
@@ -406,13 +444,14 @@ impl Viewport {
             }
         }
 
-        let allow_marquee = !has_touches || self.touch_selection_mode;
         if self.drag.is_none() && action.is_none() && !finished_drag {
             if allow_marquee
                 && response.drag_started_by(egui::PointerButton::Primary)
                 && !pointer_over_control
             {
-                self.marquee_start = response.interact_pointer_pos();
+                if self.marquee_start.is_none() {
+                    self.marquee_start = response.interact_pointer_pos();
+                }
                 self.marquee_additive = self.touch_selection_mode && has_touches;
             }
             if let (Some(start), Some(current)) =
@@ -423,45 +462,53 @@ impl Viewport {
                     marquee = Some(selection.intersect(rect));
                 }
             }
-            if response.drag_stopped_by(egui::PointerButton::Primary) {
-                let start = self.marquee_start.take();
-                let end = response.interact_pointer_pos();
-                if let (Some(start), Some(end)) = (start, end)
-                    && start.distance(end) > DRAG_THRESHOLD
-                {
-                    let ids =
-                        select_in_rect(design, &self.camera, Rect::from_two_pos(start, end), rect);
-                    action = Some(ViewportAction::SelectMany {
-                        ids,
-                        additive: additive || self.marquee_additive,
-                    });
-                    self.marquee_additive = false;
-                    self.connector_arrows = None;
-                    self.hovered_arrow = None;
+            let clicked = response
+                .clicked_by(egui::PointerButton::Primary)
+                .then(|| response.interact_pointer_pos())
+                .flatten();
+            let released =
+                response.drag_stopped_by(egui::PointerButton::Primary) || primary_released;
+            if let Some(start) = clicked {
+                if !pointer_over_control && !(has_touches && self.touch_selection_mode) {
+                    action = Some(self.select_at_position(design, start, rect, additive));
                 }
-            } else if response.clicked_by(egui::PointerButton::Primary)
-                && !pointer_over_control
-                && !(has_touches && self.touch_selection_mode)
+                self.marquee_start = None;
+                self.marquee_additive = false;
+            } else if released
+                && let (Some(start), Some(end)) = (
+                    self.marquee_start.take(),
+                    response.interact_pointer_pos().or(pointer),
+                )
             {
-                if let Some(position) = response.interact_pointer_pos() {
-                    let ray = self.camera.ray(position, rect);
-                    let id = pick_object(design, ray);
-                    if !additive
-                        && let Some(id) = id.as_deref()
-                        && design.connectors.iter().any(|connector| connector.id == id)
-                    {
-                        self.connector_arrows = if self.connector_arrows.as_deref() == Some(id) {
-                            None
-                        } else {
-                            Some(id.to_owned())
-                        };
-                    } else {
+                if !pointer_over_control {
+                    let suppress_click = has_touches && self.touch_selection_mode;
+                    let distance = start.distance(end);
+                    let object_click = !suppress_click
+                        && distance <= CLICK_SLOP
+                        && pick_object(design, self.camera.ray(start, rect)).is_some();
+                    if object_click || (!suppress_click && distance <= DRAG_THRESHOLD) {
+                        action = Some(self.select_at_position(
+                            design,
+                            start,
+                            rect,
+                            additive || self.marquee_additive,
+                        ));
+                    } else if distance > DRAG_THRESHOLD {
+                        let ids = select_in_rect(
+                            design,
+                            &self.camera,
+                            Rect::from_two_pos(start, end),
+                            rect,
+                        );
+                        action = Some(ViewportAction::SelectMany {
+                            ids,
+                            additive: additive || self.marquee_additive,
+                        });
                         self.connector_arrows = None;
                         self.hovered_arrow = None;
                     }
-                    action = Some(ViewportAction::Select { id, additive });
-                    self.marquee_additive = false;
                 }
+                self.marquee_additive = false;
             } else if response.clicked_by(egui::PointerButton::Secondary)
                 && response.interact_pointer_pos().is_some()
             {
@@ -477,6 +524,10 @@ impl Viewport {
                     self.connector_arrows = None;
                     self.hovered_arrow = None;
                 }
+            }
+            if primary_released {
+                self.marquee_start = None;
+                self.marquee_additive = false;
             }
         }
 
