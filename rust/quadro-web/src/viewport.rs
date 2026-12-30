@@ -121,7 +121,7 @@ pub struct Viewport {
     vertices: Arc<Vec<Vertex>>,
     marquee_start: Option<Pos2>,
     drag: Option<TransformDrag>,
-    connector_arrows: Option<String>,
+    connector_arrows: bool,
     hovered_arrow: Option<usize>,
     touch_selection_mode: bool,
     marquee_additive: bool,
@@ -139,7 +139,7 @@ impl Default for Viewport {
             vertices: Arc::new(Vec::new()),
             marquee_start: None,
             drag: None,
-            connector_arrows: None,
+            connector_arrows: false,
             hovered_arrow: None,
             touch_selection_mode: false,
             marquee_additive: false,
@@ -185,6 +185,7 @@ impl Viewport {
         position: Pos2,
         rect: Rect,
         additive: bool,
+        selected_id: Option<&str>,
     ) -> ViewportAction {
         let ray = self.camera.ray(position, rect);
         let id = pick_object(design, ray);
@@ -192,14 +193,14 @@ impl Viewport {
             && let Some(id) = id.as_deref()
             && design.connectors.iter().any(|connector| connector.id == id)
         {
-            self.connector_arrows = if self.connector_arrows.as_deref() == Some(id) {
-                None
+            self.connector_arrows = if selected_id == Some(id) {
+                !self.connector_arrows
             } else {
-                Some(id.to_owned())
+                true
             };
             self.hovered_arrow = None;
         } else {
-            self.connector_arrows = None;
+            self.connector_arrows = false;
             self.hovered_arrow = None;
         }
         ViewportAction::Select { id, additive }
@@ -241,8 +242,14 @@ impl Viewport {
             return None;
         }
 
-        if self.connector_arrows.as_deref() != selected_id {
-            self.connector_arrows = None;
+        let selected_connector = selected_id.and_then(|id| {
+            design
+                .connectors
+                .iter()
+                .find(|connector| connector.id == id)
+        });
+        if selected_connector.is_none() {
+            self.connector_arrows = false;
             self.hovered_arrow = None;
         }
         let pointer = response
@@ -306,15 +313,12 @@ impl Viewport {
             self.marquee_start = Some(position);
         }
 
-        let arrow_connector = self.connector_arrows.as_deref().and_then(|id| {
-            design
-                .connectors
-                .iter()
-                .find(|connector| connector.id == id)
-        });
-        let arrow_views = if let (Some(_), Some(connector)) =
-            (self.connector_arrows.as_deref(), arrow_connector)
-        {
+        let arrow_connector = if self.connector_arrows {
+            selected_connector
+        } else {
+            None
+        };
+        let arrow_views = if let Some(connector) = arrow_connector {
             screen_arrows(&self.camera, rect, design, connector, diagonal).unwrap_or_default()
         } else {
             Vec::new()
@@ -348,10 +352,10 @@ impl Viewport {
             && let Some(arrow) = arrow_views.get(index)
         {
             arrow_action = Some(ViewportAction::AddDirection {
-                connector_id: self.connector_arrows.clone().unwrap_or_default(),
+                connector_id: selected_id.unwrap_or_default().to_owned(),
                 direction: arrow.direction,
             });
-            self.connector_arrows = None;
+            self.connector_arrows = false;
             self.hovered_arrow = None;
             self.marquee_start = None;
         }
@@ -470,7 +474,8 @@ impl Viewport {
                 response.drag_stopped_by(egui::PointerButton::Primary) || primary_released;
             if let Some(start) = clicked {
                 if !pointer_over_control && !(has_touches && self.touch_selection_mode) {
-                    action = Some(self.select_at_position(design, start, rect, additive));
+                    action =
+                        Some(self.select_at_position(design, start, rect, additive, selected_id));
                 }
                 self.marquee_start = None;
                 self.marquee_additive = false;
@@ -492,6 +497,7 @@ impl Viewport {
                             start,
                             rect,
                             additive || self.marquee_additive,
+                            selected_id,
                         ));
                     } else if distance > DRAG_THRESHOLD {
                         let ids = select_in_rect(
@@ -504,7 +510,7 @@ impl Viewport {
                             ids,
                             additive: additive || self.marquee_additive,
                         });
-                        self.connector_arrows = None;
+                        self.connector_arrows = false;
                         self.hovered_arrow = None;
                     }
                 }
@@ -521,7 +527,7 @@ impl Viewport {
                         id: None,
                         additive: false,
                     });
-                    self.connector_arrows = None;
+                    self.connector_arrows = false;
                     self.hovered_arrow = None;
                 }
             }
@@ -531,15 +537,30 @@ impl Viewport {
             }
         }
 
-        let arrow_specs = self
-            .connector_arrows
-            .as_deref()
-            .and_then(|id| {
+        let arrow_anchor_id = match &action {
+            Some(ViewportAction::Select {
+                id: Some(id),
+                additive: false,
+            }) if design
+                .connectors
+                .iter()
+                .any(|connector| connector.id == *id) =>
+            {
+                Some(id.as_str())
+            }
+            _ => selected_id,
+        };
+        let render_arrow_connector = if self.connector_arrows {
+            arrow_anchor_id.and_then(|id| {
                 design
                     .connectors
                     .iter()
                     .find(|connector| connector.id == id)
             })
+        } else {
+            None
+        };
+        let arrow_specs = render_arrow_connector
             .map(|connector| {
                 let origin = qdf_point(connector.position);
                 connector_arrow_specs(design, connector, diagonal)
@@ -583,7 +604,7 @@ impl Viewport {
                 panel_first.unwrap_or_default(),
                 slide_first.unwrap_or_default(),
                 bridge_first.unwrap_or_default(),
-                self.connector_arrows.as_deref().unwrap_or_default(),
+                self.connector_arrows,
                 diagonal,
                 arrow_specs.len(),
                 self.hovered_arrow.unwrap_or(usize::MAX),

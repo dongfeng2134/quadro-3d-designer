@@ -11,7 +11,8 @@
   registered root/contextual control, file flows, parts rows, mobile and
   DPR 1.25/1.5/2 without hidden DOM activation or injected actions. Connector
   hover, clicked 3D direction arrows and arrow hover growth/emissive are also
-  compared with reference crops, including micro-jitter clicks on connectors.
+  compared with reference crops, including micro-jitter clicks and legacy
+  duplicate-ID repair on connectors.
 - Fallback rate: the deliverable browser package no longer uses the
   React/Three runtime; the TypeScript tree remains as the recorded migration
   oracle and development-preview tooling.

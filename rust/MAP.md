@@ -101,6 +101,8 @@ See `DECISIONS.md`.
   to a top connector keeps arrows anchored at the newly selected connector.
   Short pointer jitter that starts on an object is treated as a click instead
   of silently retaining the old selection.
+  Object IDs now use a time-based seed, and legacy designs with duplicate IDs
+  are repaired on load so selection and connector arrows remain unambiguous.
   All three connector states have fixed 180×180 screenshot regressions.
 
 ## Out of Scope

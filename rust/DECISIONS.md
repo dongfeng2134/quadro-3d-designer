@@ -191,3 +191,23 @@ Consequences: Every visible control and contextual editor family needs a real
 canvas click case. A passing screenshot, accessibility activation or reducer
 case is not evidence that the visible control works.
 
+## ADR-013: Use time-based IDs and repair duplicate legacy IDs
+
+Status: accepted (2026-12-30)
+
+Context: The reference frontend starts its ID sequence from `Date.now()`, but
+the Rust browser app restarted from a fixed `1_000_000` seed on every reload.
+Saving and reloading between edits could therefore create duplicate connector
+and tube IDs. A duplicated connector ID highlighted two connectors at once and
+made connector-relative direction arrows resolve to the first connector in the
+list instead of the clicked one.
+
+Decision: Seed the browser ID sequence from the current time and advance it
+past every existing numeric ID component. On load and import, detect duplicate
+or missing object IDs, assign unique replacements, remap tube references held
+by slides and bridges, and persist the repaired cached design.
+
+Consequences: Existing broken local designs are repaired without user action.
+The reference reducer and its migration cases remain unchanged because repair
+happens at the browser storage/import boundary.
+

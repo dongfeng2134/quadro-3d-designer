@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub const CONNECTOR_SIZE: f64 = 5.0;
@@ -207,6 +207,162 @@ pub fn all_object_ids(design: &DesignView) -> Vec<String> {
     ids.extend(design.corners.iter().map(|item| item.id.clone()));
     ids.extend(design.bridges.iter().map(|item| item.id.clone()));
     ids
+}
+
+pub fn normalize_design_ids(design: &mut Value, seed: &mut f64) -> bool {
+    *seed = seed.max(max_design_id_number(design) + 1.0);
+    let Some(root) = design.as_object_mut() else {
+        return false;
+    };
+    let mut used = HashSet::new();
+    let mut changed = false;
+    let mut tube_ids = HashMap::new();
+
+    if let Some(tubes) = root.get_mut("tubes").and_then(Value::as_array_mut) {
+        for tube in tubes {
+            let Some(object) = tube.as_object_mut() else {
+                continue;
+            };
+            let (old, new) = normalize_object_id(object, "t", &mut used, seed, &mut changed);
+            if let Some(old) = old {
+                tube_ids.entry(old).or_insert(new);
+            }
+        }
+    }
+    changed |= normalize_collection(root, "connectors", "c", &mut used, seed);
+    changed |= normalize_collection(root, "panels", "p", &mut used, seed);
+    changed |= normalize_collection_with_refs(
+        root,
+        "slides",
+        "sl",
+        &["topTubeId", "handleTubeId"],
+        &tube_ids,
+        &mut used,
+        seed,
+    );
+    changed |= normalize_collection(root, "corners", "k", &mut used, seed);
+    changed |= normalize_collection_with_refs(
+        root,
+        "bridges",
+        "br",
+        &["tubeAId", "tubeBId"],
+        &tube_ids,
+        &mut used,
+        seed,
+    );
+    changed
+}
+
+fn normalize_collection(
+    root: &mut Map<String, Value>,
+    key: &str,
+    prefix: &str,
+    used: &mut HashSet<String>,
+    seed: &mut f64,
+) -> bool {
+    normalize_collection_with_refs(root, key, prefix, &[], &HashMap::new(), used, seed)
+}
+
+fn normalize_collection_with_refs(
+    root: &mut Map<String, Value>,
+    key: &str,
+    prefix: &str,
+    reference_keys: &[&str],
+    references: &HashMap<String, String>,
+    used: &mut HashSet<String>,
+    seed: &mut f64,
+) -> bool {
+    let mut changed = false;
+    let Some(items) = root.get_mut(key).and_then(Value::as_array_mut) else {
+        return false;
+    };
+    for item in items {
+        let Some(object) = item.as_object_mut() else {
+            continue;
+        };
+        for reference_key in reference_keys {
+            let replacement = object
+                .get(*reference_key)
+                .and_then(Value::as_str)
+                .and_then(|old| references.get(old))
+                .cloned();
+            if let Some(replacement) = replacement {
+                let current = object.get(*reference_key).and_then(Value::as_str);
+                if current != Some(replacement.as_str()) {
+                    object.insert((*reference_key).to_owned(), Value::String(replacement));
+                    changed = true;
+                }
+            }
+        }
+        normalize_object_id(object, prefix, used, seed, &mut changed);
+    }
+    changed
+}
+
+fn normalize_object_id(
+    object: &mut Map<String, Value>,
+    prefix: &str,
+    used: &mut HashSet<String>,
+    seed: &mut f64,
+    changed: &mut bool,
+) -> (Option<String>, String) {
+    let old = object
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
+    let id = match old.as_deref() {
+        Some(id) if used.insert(id.to_owned()) => id.to_owned(),
+        _ => {
+            *changed = true;
+            next_unique_id(prefix, used, seed)
+        }
+    };
+    if old.as_deref() != Some(id.as_str()) {
+        object.insert("id".to_owned(), Value::String(id.clone()));
+        *changed = true;
+    }
+    (old, id)
+}
+
+fn next_unique_id(prefix: &str, used: &mut HashSet<String>, seed: &mut f64) -> String {
+    loop {
+        let value = seed.floor();
+        *seed += 1.0;
+        let id = format!("{prefix}_{value:.0}");
+        if used.insert(id.clone()) {
+            return id;
+        }
+    }
+}
+
+fn max_design_id_number(design: &Value) -> f64 {
+    let mut maximum: f64 = 0.0;
+    for collection in [
+        "tubes",
+        "connectors",
+        "panels",
+        "slides",
+        "corners",
+        "bridges",
+    ] {
+        let Some(items) = design.get(collection).and_then(Value::as_array) else {
+            continue;
+        };
+        for item in items {
+            let Some(id) = item.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            for part in id.split('_') {
+                if let Ok(number) = part.parse::<f64>()
+                    && number.is_finite()
+                {
+                    maximum = maximum.max(number);
+                }
+            }
+        }
+    }
+    maximum
 }
 
 pub fn move_closure(design: &DesignView, selected: &[String]) -> Vec<String> {
@@ -499,5 +655,67 @@ mod tests {
             snap_delta([149.0, -151.0, 50.0], true),
             [149.0, -151.0, 50.0]
         );
+    }
+
+    #[test]
+    fn duplicate_connector_ids_are_made_unique() {
+        let mut design = json!({
+            "tubes": [],
+            "connectors": [
+                {"id":"c_dup","type":1,"position":[0,0,0],"direction":[4,0,0,0]},
+                {"id":"c_dup","type":1,"position":[0,400,0],"direction":[4,0,0,0]}
+            ],
+            "panels": [],
+            "slides": [],
+            "corners": [],
+            "bridges": []
+        });
+        let mut seed = 100.0;
+        assert!(normalize_design_ids(&mut design, &mut seed));
+        let connectors = design["connectors"].as_array().expect("connector array");
+        assert_ne!(connectors[0]["id"], connectors[1]["id"]);
+        assert_eq!(connectors[0]["id"], "c_dup");
+        assert!(seed > 100.0);
+    }
+
+    #[test]
+    fn duplicate_tube_ids_are_remapped_for_derived_parts() {
+        let mut design = json!({
+            "tubes": [
+                {"id":"t_dup","position":[0,0,0],"direction":[4,0,0,0]},
+                {"id":"t_dup","position":[0,400,0],"direction":[4,0,0,0]}
+            ],
+            "connectors": [],
+            "panels": [],
+            "slides": [
+                {"id":"sl_1","topTubeId":"t_dup","handleTubeId":"t_dup","color":"#e53e3e"}
+            ],
+            "corners": [],
+            "bridges": []
+        });
+        let mut seed = 100.0;
+        assert!(normalize_design_ids(&mut design, &mut seed));
+        let first = design["tubes"][0]["id"].as_str().expect("tube id");
+        let second = design["tubes"][1]["id"].as_str().expect("tube id");
+        assert_ne!(first, second);
+        assert_eq!(design["slides"][0]["topTubeId"], first);
+        assert_eq!(design["slides"][0]["handleTubeId"], first);
+    }
+
+    #[test]
+    fn clean_design_keeps_ids_and_seed_above_existing_numbers() {
+        let mut design = json!({
+            "tubes": [{"id":"t_100","position":[0,0,0],"direction":[4,0,0,0]}],
+            "connectors": [{"id":"c_250","position":[0,0,0]}],
+            "panels": [],
+            "slides": [],
+            "corners": [],
+            "bridges": []
+        });
+        let mut seed = 10.0;
+        assert!(!normalize_design_ids(&mut design, &mut seed));
+        assert_eq!(design["tubes"][0]["id"], "t_100");
+        assert_eq!(design["connectors"][0]["id"], "c_250");
+        assert_eq!(seed, 251.0);
     }
 }

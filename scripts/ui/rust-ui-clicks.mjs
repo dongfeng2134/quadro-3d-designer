@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { PerspectiveCamera, Vector3 } from 'three'
@@ -168,6 +168,26 @@ async function openPage({
 function assertPageClean(page, label) {
   const errors = errorsByPage.get(page) ?? []
   assert.deepEqual(errors, [], `page errors after ${label}`)
+}
+
+function assertCropMismatch(baseline, actual, maximum, diffName) {
+  const diff = join(dirname(actual), diffName)
+  const result = spawnSync(
+    'python',
+    [
+      resolve(repoRoot, 'scripts/ui/image_diff.py'),
+      resolve(repoRoot, 'tests/ui/baseline', baseline),
+      actual,
+      diff,
+    ],
+    { cwd: repoRoot, encoding: 'utf8' },
+  )
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+  const report = JSON.parse(result.stdout)
+  assert.ok(
+    report.mismatchPercentage <= maximum,
+    `${baseline} mismatch ${report.mismatchPercentage}% exceeds ${maximum}%`,
+  )
 }
 
 async function closePage(info) {
@@ -1131,30 +1151,104 @@ async function testConnectorVisualParity() {
     const fromBottomPath = resolve(actualDir, 'connector-arrows-from-bottom.png')
     await page.screenshot({ path: fromBottomPath, clip })
 
-    for (const [baseline, actual, maximum] of [
-      ['connector-hover.png', hoverPath, 0.5],
-      ['connector-arrows.png', arrowsPath, 2.5],
-      ['connector-arrow-hover.png', arrowHoverPath, 2.5],
-      ['connector-arrows.png', reopenedPath, 2.5],
-      ['connector-arrows.png', fromBottomPath, 2.5],
-    ]) {
-      const result = spawnSync(
-        'python',
-        [
-          resolve(repoRoot, 'scripts/ui/image_diff.py'),
-          resolve(repoRoot, 'tests/ui/baseline', baseline),
-          actual,
-          resolve(actualDir, baseline.replace('.png', '.diff.png')),
-        ],
-        { cwd: repoRoot, encoding: 'utf8' },
-      )
-      assert.equal(result.status, 0, result.stderr || result.stdout)
-      const report = JSON.parse(result.stdout)
-      assert.ok(
-        report.mismatchPercentage <= maximum,
-        `${baseline} mismatch ${report.mismatchPercentage}% exceeds ${maximum}%`,
-      )
+    assertCropMismatch('connector-hover.png', hoverPath, 0.5, 'connector-hover.diff.png')
+    assertCropMismatch('connector-arrows.png', arrowsPath, 2.5, 'connector-arrows.diff.png')
+    assertCropMismatch(
+      'connector-arrow-hover.png',
+      arrowHoverPath,
+      2.5,
+      'connector-arrow-hover.diff.png',
+    )
+    assertCropMismatch(
+      'connector-arrows.png',
+      reopenedPath,
+      2.5,
+      'connector-arrows-reopened.diff.png',
+    )
+    assertCropMismatch(
+      'connector-arrows.png',
+      fromBottomPath,
+      2.5,
+      'connector-arrows-from-bottom.diff.png',
+    )
+  } finally {
+    await closePage(info)
+  }
+}
+
+async function testDuplicateIdRepair() {
+  const duplicated = design(
+    [tube('t_1000000', 'blue', [0, 0, 0], [0, 4, 0, 0])],
+    [connector('c_dup', [0, 0, 0]), connector('c_dup', [0, 400, 0])],
+  )
+  const info = await openPage({
+    savedState: saved(duplicated, 'blue', 35),
+  })
+  try {
+    const { page } = info
+    const current = await state(page)
+    const connectorIds = current.design.connectors.map(item => item.id)
+    assert.equal(new Set(connectorIds).size, connectorIds.length, 'duplicate connector IDs remain')
+    const stored = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('quadro-autosave')),
+    )
+    const storedIds = stored.design.connectors.map(item => item.id)
+    assert.equal(new Set(storedIds).size, storedIds.length, 'cached design was not repaired')
+    const top = current.design.connectors.find(item => item.position[1] === 400)
+    assert.ok(top, 'top connector missing after normalization')
+
+    const bounds = current.controls.viewport
+    const viewport = {
+      left: bounds.left,
+      top: bounds.top,
+      width: bounds.right - bounds.left,
+      height: bounds.bottom - bounds.top,
     }
+    const projected = project(viewport, cameraFor(viewport), top.position)
+    const point = await logicalToCss(page, projected)
+    await page.mouse.click(point.x, point.y)
+    await page.waitForTimeout(400)
+    assert.equal((await state(page)).selectedId, top.id)
+    assert.ok(Object.keys((await state(page)).controls).some(
+      key => key.startsWith('viewport:arrow:'),
+    ), 'repaired connector did not open direction arrows')
+
+    const actualDir = resolve(repoRoot, 'tests/ui/actual-rust')
+    const repairedPath = resolve(actualDir, 'connector-arrows-repaired.png')
+    await page.screenshot({
+      path: repairedPath,
+      clip: {
+        x: Math.round(point.x - 90),
+        y: Math.round(point.y - 90),
+        width: 180,
+        height: 180,
+      },
+    })
+    assertCropMismatch(
+      'connector-arrows.png',
+      repairedPath,
+      2.5,
+      'connector-arrows-repaired.diff.png',
+    )
+
+    const bottom = current.design.connectors.find(item => item.position[1] === 0)
+    assert.ok(bottom, 'bottom connector missing after normalization')
+    const bottomPoint = await logicalToCss(
+      page,
+      project(viewport, cameraFor(viewport), bottom.position),
+    )
+    await page.mouse.click(bottomPoint.x, bottomPoint.y)
+    await page.waitForTimeout(300)
+    await clickControl(page, 'viewport:arrow:+X')
+    await page.waitForFunction(
+      () => window.__QUADRO_TEST_STATE__.design.tubes.length === 2,
+    )
+    const allIds = [
+      ...(await state(page)).design.tubes.map(item => item.id),
+      ...(await state(page)).design.connectors.map(item => item.id),
+    ]
+    assert.equal(new Set(allIds).size, allIds.length, 'new object collided after reload')
+    assert.notEqual((await state(page)).design.tubes[1].id, 't_1000000')
   } finally {
     await closePage(info)
   }
@@ -1179,6 +1273,8 @@ try {
   console.log('visible high-DPI controls: PASS')
   await testConnectorVisualParity()
   console.log('connector hover/arrow visual parity: PASS')
+  await testDuplicateIdRepair()
+  console.log('duplicate ID repair: PASS')
   console.log('Rust browser visible-click matrix: PASS')
 } finally {
   await browser.close()

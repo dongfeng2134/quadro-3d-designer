@@ -189,8 +189,10 @@ It also compares the connector hover and clicked-arrow crops against the
 reference images, cycles arrows closed/reopened, verifies selecting a top
 connector after a bottom connector keeps arrows at the top—including a short
 pointer jitter that exceeds the marquee threshold but starts on the connector—
-and fails immediately on WASM panic or page errors. It does not activate
-hidden accessibility controls or inject reducer actions.
+and loads a legacy design with duplicate connector IDs to verify the IDs are
+repaired, cached, and arrows anchor at the clicked connector. It fails
+immediately on WASM panic or page errors. It does not activate hidden
+accessibility controls or inject reducer actions.
 
 Run the reducer integration regression against the static Rust package:
 

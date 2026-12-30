@@ -96,11 +96,15 @@ impl QuadroApp {
         let preview = web_sys::window()
             .and_then(|window| window.location().search().ok())
             .is_some_and(|search| search.contains("preview=1"));
-        let state = if preview {
+        let mut state = if preview {
             engine_initial_state()
         } else {
             load_cached_state().unwrap_or_else(engine_initial_state)
         };
+        let mut id_seed = js_sys::Date::now();
+        let ids_normalized = state
+            .get_mut("design")
+            .is_some_and(|design| crate::model::normalize_design_ids(design, &mut id_seed));
         let model = StateView::from_json(&state).unwrap_or_default();
         let parts = summarize(&model.design);
         let language = load_language();
@@ -127,7 +131,7 @@ impl QuadroApp {
             model,
             parts,
             revision: 0,
-            id_seed: 1_000_000.0,
+            id_seed,
             language,
             browser: BrowserBridge::new(cc.egui_ctx.clone()),
             linked_file: None,
@@ -144,6 +148,9 @@ impl QuadroApp {
             github_texture,
             pixels_per_point: cc.egui_ctx.pixels_per_point(),
         };
+        if ids_normalized && !preview {
+            save_cache(&app.state);
+        }
         app.revision = 1;
         app.viewport.set_scene(
             &app.model.design,
@@ -765,7 +772,10 @@ impl QuadroApp {
                     self.text("Imported ", "已导入 ").to_owned() + &payload.name
                 });
             }
-            Ok(design) if design.is_object() => {
+            Ok(mut design) if design.is_object() => {
+                let mut id_seed = self.id_seed.max(js_sys::Date::now());
+                crate::model::normalize_design_ids(&mut design, &mut id_seed);
+                self.id_seed = id_seed;
                 self.dispatch(json!({ "type": "SET_DESIGN", "design": design }));
                 if linked {
                     self.linked_file = Some(payload.name.clone());
