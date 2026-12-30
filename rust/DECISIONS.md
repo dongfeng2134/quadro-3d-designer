@@ -211,3 +211,24 @@ Consequences: Existing broken local designs are repaired without user action.
 The reference reducer and its migration cases remain unchanged because repair
 happens at the browser storage/import boundary.
 
+## ADR-014: Keep size and runtime optimizations at verified boundaries
+
+Status: accepted (2026-12-30)
+
+Context: The browser package contained 3.57 MB of unused WASM debug names,
+unused egui fallback fonts, an unminified wasm-bindgen loader, per-frame test
+state and accessibility serialization, copied reducer state, and a scene
+vertex buffer that repeatedly grew while inspecting a large design.
+
+Decision: Strip debug sections at wasm-bindgen, disable egui's default font
+pack, retain only a licensed 10 KB subset for the two zoom glyphs, minify the
+generated JS loader with esbuild, use `opt-level = "s"` with abort panics and
+one codegen unit, split full/incremental state publication, borrow state in
+the reducer and UI model, cache unchanged axis textures, and preallocate the
+scene vertex buffer from visible geometry.
+
+Consequences: `opt-level = "z"` and `wasm-opt -Oz` were measured and rejected
+because they regressed hover latency or HTTP-compressed size. These changes
+must keep the existing browser, visual, Rust unit and rust-anything gates
+green; no visual budget or behavior oracle is weakened.
+

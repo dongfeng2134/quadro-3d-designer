@@ -1,8 +1,9 @@
 use crate::browser_io::{BrowserBridge, BrowserEvent, FilePayload};
-use crate::model::{StateView, color_rgba};
+use crate::model::{DesignView, StateView, color_rgba};
 use crate::parts::{PartsSummary, summarize};
 use crate::viewport::{Viewport, ViewportAction, ViewportInput};
 use eframe::egui::{self, Color32, Stroke};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 const STORAGE_KEY: &str = "quadro-autosave";
@@ -37,6 +38,38 @@ const MATERIALS: [(&str, &str, &str); 7] = [
     ("rainbow", "Rainbow", "彩虹"),
     ("trampoline", "Tramp", "蹦床"),
 ];
+
+#[derive(Serialize)]
+struct HistorySnapshot {
+    past: usize,
+    future: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TestStateSnapshot<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    design: Option<&'a DesignView>,
+    selected_id: Option<&'a str>,
+    selected_ids: &'a [String],
+    highlighted_ids: &'a [String],
+    selected_color: &'a str,
+    selected_length: f64,
+    diagonal: bool,
+    curved: bool,
+    panel_first_tube: Option<&'a str>,
+    slide_first_tube: Option<&'a str>,
+    bridge_first_tube: Option<&'a str>,
+    toast: Option<&'a str>,
+    history: HistorySnapshot,
+    language: &'static str,
+    preview: bool,
+    pixels_per_point: f32,
+    touch_selection_mode: bool,
+    parts_collapsed: bool,
+    hovered_id: Option<&'a str>,
+    controls: &'a Value,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Language {
@@ -83,6 +116,9 @@ pub struct QuadroApp {
     random_color_texture: egui::TextureHandle,
     github_texture: egui::TextureHandle,
     pixels_per_point: f32,
+    published_state_revision: Option<u64>,
+    published_frame_state: String,
+    published_a11y_key: String,
 }
 
 impl QuadroApp {
@@ -147,17 +183,15 @@ impl QuadroApp {
             random_color_texture,
             github_texture,
             pixels_per_point: cc.egui_ctx.pixels_per_point(),
+            published_state_revision: None,
+            published_frame_state: String::new(),
+            published_a11y_key: String::new(),
         };
         if ids_normalized && !preview {
             save_cache(&app.state);
         }
         app.revision = 1;
-        app.viewport.set_scene(
-            &app.model.design,
-            &app.model.selected_ids,
-            &app.model.highlighted_ids,
-            app.revision,
-        );
+        app.viewport.set_scene(app.revision);
         app.publish_test_state();
         app
     }
@@ -167,13 +201,11 @@ impl QuadroApp {
             self.toast("toast.previewReadOnly");
             return;
         }
-        let old_design = self.state.get("design").cloned();
-        match quadro_engine::reduce_design_state_json(self.state.clone(), action, self.id_seed) {
-            Ok(next) => {
+        match quadro_engine::reduce_design_state_json_ref(&self.state, &action, self.id_seed) {
+            Ok((next, design_changed)) => {
                 self.id_seed += 1000.0;
                 self.state = next;
                 self.sync_model();
-                let design_changed = old_design != self.state.get("design").cloned();
                 if !self.preview {
                     save_cache(&self.state);
                     if design_changed && self.linked_file.is_some() {
@@ -190,49 +222,74 @@ impl QuadroApp {
             self.model = model;
             self.parts = summarize(&self.model.design);
             self.revision = self.revision.wrapping_add(1);
-            self.viewport.set_scene(
-                &self.model.design,
-                &self.model.selected_ids,
-                &self.model.highlighted_ids,
-                self.revision,
-            );
+            self.viewport.set_scene(self.revision);
             self.publish_test_state();
         }
     }
 
-    fn publish_test_state(&self) {
-        let state = json!({
-            "design": &self.model.design,
-            "selectedId": &self.model.selected_id,
-            "selectedIds": &self.model.selected_ids,
-            "highlightedIds": &self.model.highlighted_ids,
-            "selectedColor": &self.model.selected_color,
-            "selectedLength": self.model.selected_length,
-            "diagonal": self.model.diagonal,
-            "curved": self.model.curved,
-            "panelFirstTube": self.model.panel_first_tube,
-            "slideFirstTube": self.model.slide_first_tube,
-            "bridgeFirstTube": self.model.bridge_first_tube,
-            "toast": self.model.toast,
-            "history": {
-                "past": self.model.past.len(),
-                "future": self.model.future.len(),
+    fn publish_test_state(&mut self) {
+        let controls = crate::acceptance::snapshot();
+        let revision_changed = self.published_state_revision != Some(self.revision);
+        let frame = TestStateSnapshot {
+            design: None,
+            selected_id: self.model.selected_id.as_deref(),
+            selected_ids: &self.model.selected_ids,
+            highlighted_ids: &self.model.highlighted_ids,
+            selected_color: &self.model.selected_color,
+            selected_length: self.model.selected_length,
+            diagonal: self.model.diagonal,
+            curved: self.model.curved,
+            panel_first_tube: self.model.panel_first_tube.as_deref(),
+            slide_first_tube: self.model.slide_first_tube.as_deref(),
+            bridge_first_tube: self.model.bridge_first_tube.as_deref(),
+            toast: self.model.toast.as_deref(),
+            history: HistorySnapshot {
+                past: self.model.past.len(),
+                future: self.model.future.len(),
             },
-            "language": match self.language {
+            language: match self.language {
                 Language::En => "en",
                 Language::Zh => "zh",
             },
-            "preview": self.preview,
-            "pixelsPerPoint": self.pixels_per_point,
-            "touchSelectionMode": self.viewport.touch_selection_mode(),
-            "partsCollapsed": self.parts_collapsed,
-            "hoveredId": self.viewport.hovered_id(),
-            "controls": crate::acceptance::snapshot(),
-        });
-        if let Ok(text) = serde_json::to_string(&state) {
-            self.browser.publish_state(&text);
+            preview: self.preview,
+            pixels_per_point: self.pixels_per_point,
+            touch_selection_mode: self.viewport.touch_selection_mode(),
+            parts_collapsed: self.parts_collapsed,
+            hovered_id: self.viewport.hovered_id(),
+            controls: &controls,
+        };
+        if let Ok(frame_text) = serde_json::to_string(&frame) {
+            if revision_changed {
+                let full = TestStateSnapshot {
+                    design: Some(&self.model.design),
+                    ..frame
+                };
+                if let Ok(text) = serde_json::to_string(&full) {
+                    self.browser.publish_state(&text);
+                    self.published_state_revision = Some(self.revision);
+                }
+            } else if frame_text != self.published_frame_state {
+                self.browser.patch_state(&frame_text);
+            }
+            self.published_frame_state = frame_text;
         }
-        self.publish_a11y();
+
+        let a11y_key = format!(
+            "{}|{:?}|{:?}|{}|{}|{}|{}|{}|{}",
+            self.revision,
+            self.language,
+            self.linked_file,
+            self.confirm_clear,
+            self.preview,
+            self.filesystem_supported,
+            self.touch_device,
+            self.viewport.touch_selection_mode(),
+            self.parts_collapsed,
+        );
+        if a11y_key != self.published_a11y_key {
+            self.published_a11y_key = a11y_key;
+            self.publish_a11y();
+        }
     }
 
     fn publish_a11y(&self) {
@@ -1686,37 +1743,41 @@ impl QuadroApp {
                     self.model.design.tubes.len()
                 ),
             );
-            for group in self.parts.tube_groups.clone() {
-                let ids = group.ids.clone();
-                let row = tube_group_row(
-                    ui,
-                    group.length,
-                    group.count,
-                    is_highlighted(&self.model.highlighted_ids, &ids),
-                );
-                crate::acceptance::record(&format!("parts:tube:{}", group.length), row.rect);
-                if row.clicked() {
+            for group_index in 0..self.parts.tube_groups.len() {
+                let clicked_ids = {
+                    let group = &self.parts.tube_groups[group_index];
+                    let row = tube_group_row(
+                        ui,
+                        group.length,
+                        group.count,
+                        is_highlighted(&self.model.highlighted_ids, &group.ids),
+                    );
+                    crate::acceptance::record(&format!("parts:tube:{}", group.length), row.rect);
+                    row.clicked().then(|| group.ids.clone())
+                };
+                if let Some(ids) = clicked_ids {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
-                for color in group.colors.clone() {
-                    let ids = color.ids.clone();
-                    let row = parts_color_row(
-                        ui,
-                        color_from_name(&color.color),
-                        self.color_name(&color.color),
-                        color.count,
-                        is_highlighted(&self.model.highlighted_ids, &ids),
-                        false,
-                    );
-                    crate::acceptance::record(
-                        &format!("parts:tube-color:{}:{}", group.length, color.color),
-                        row.rect,
-                    );
-                    if row.clicked() {
-                        self.dispatch(json!({
-                            "type": "SET_HIGHLIGHT",
-                            "ids": ids,
-                        }));
+                for color_index in 0..self.parts.tube_groups[group_index].colors.len() {
+                    let clicked_ids = {
+                        let group = &self.parts.tube_groups[group_index];
+                        let color = &group.colors[color_index];
+                        let row = parts_color_row(
+                            ui,
+                            color_from_name(&color.color),
+                            self.color_name(&color.color),
+                            color.count,
+                            is_highlighted(&self.model.highlighted_ids, &color.ids),
+                            false,
+                        );
+                        crate::acceptance::record(
+                            &format!("parts:tube-color:{}:{}", group.length, color.color),
+                            row.rect,
+                        );
+                        row.clicked().then(|| color.ids.clone())
+                    };
+                    if let Some(ids) = clicked_ids {
+                        self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                     }
                 }
             }
@@ -1731,30 +1792,35 @@ impl QuadroApp {
                     self.model.design.connectors.len() + self.model.design.corners.len()
                 ),
             );
-            for group in self.parts.connector_groups.clone() {
-                let ids = group.ids.clone();
-                let row = connector_part_row(
-                    ui,
-                    &self.connector_label(&group.key),
-                    group.count,
-                    is_highlighted(&self.model.highlighted_ids, &ids),
-                    &group.directions,
-                );
-                crate::acceptance::record(&format!("parts:connector:{}", group.key), row.rect);
-                if row.clicked() {
+            for group_index in 0..self.parts.connector_groups.len() {
+                let clicked_ids = {
+                    let group = &self.parts.connector_groups[group_index];
+                    let row = connector_part_row(
+                        ui,
+                        &self.connector_label(&group.key),
+                        group.count,
+                        is_highlighted(&self.model.highlighted_ids, &group.ids),
+                        &group.directions,
+                    );
+                    crate::acceptance::record(&format!("parts:connector:{}", group.key), row.rect);
+                    row.clicked().then(|| group.ids.clone())
+                };
+                if let Some(ids) = clicked_ids {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
             }
             if !self.parts.corner_ids.is_empty() {
-                let ids = self.parts.corner_ids.clone();
-                let row = corner_part_row(
-                    ui,
-                    self.text("45° Corner", "45° 拐角"),
-                    ids.len(),
-                    is_highlighted(&self.model.highlighted_ids, &ids),
-                );
-                crate::acceptance::record("parts:corner", row.rect);
-                if row.clicked() {
+                let clicked_ids = {
+                    let row = corner_part_row(
+                        ui,
+                        self.text("45° Corner", "45° 拐角"),
+                        self.parts.corner_ids.len(),
+                        is_highlighted(&self.model.highlighted_ids, &self.parts.corner_ids),
+                    );
+                    crate::acceptance::record("parts:corner", row.rect);
+                    row.clicked().then(|| self.parts.corner_ids.clone())
+                };
+                if let Some(ids) = clicked_ids {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
             }
@@ -1769,41 +1835,46 @@ impl QuadroApp {
                     self.model.design.panels.len()
                 ),
             );
-            for group in self.parts.panel_groups.clone() {
-                let ids = group.ids.clone();
-                let row = panel_group_row(
-                    ui,
-                    &group.size,
-                    is_highlighted(&self.model.highlighted_ids, &ids),
-                );
-                crate::acceptance::record(&format!("parts:panel:{}", group.size), row.rect);
-                if row.clicked() {
+            for group_index in 0..self.parts.panel_groups.len() {
+                let clicked_ids = {
+                    let group = &self.parts.panel_groups[group_index];
+                    let row = panel_group_row(
+                        ui,
+                        &group.size,
+                        is_highlighted(&self.model.highlighted_ids, &group.ids),
+                    );
+                    crate::acceptance::record(&format!("parts:panel:{}", group.size), row.rect);
+                    row.clicked().then(|| group.ids.clone())
+                };
+                if let Some(ids) = clicked_ids {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
-                for (color, count, ids) in group.colors {
-                    let rgba = color_rgba(&color);
-                    let row = parts_color_row(
-                        ui,
-                        Color32::from_rgba_unmultiplied(
-                            (rgba[0] * 255.0) as u8,
-                            (rgba[1] * 255.0) as u8,
-                            (rgba[2] * 255.0) as u8,
-                            (rgba[3] * 255.0) as u8,
-                        ),
-                        self.color_name_from_hex(&color),
-                        count,
-                        is_highlighted(&self.model.highlighted_ids, &ids),
-                        true,
-                    );
-                    crate::acceptance::record(
-                        &format!("parts:panel-color:{}:{color}", group.size),
-                        row.rect,
-                    );
-                    if row.clicked() {
-                        self.dispatch(json!({
-                            "type": "SET_HIGHLIGHT",
-                            "ids": ids,
-                        }));
+                for color_index in 0..self.parts.panel_groups[group_index].colors.len() {
+                    let clicked_ids = {
+                        let group = &self.parts.panel_groups[group_index];
+                        let (color, count, ids) = &group.colors[color_index];
+                        let rgba = color_rgba(color);
+                        let row = parts_color_row(
+                            ui,
+                            Color32::from_rgba_unmultiplied(
+                                (rgba[0] * 255.0) as u8,
+                                (rgba[1] * 255.0) as u8,
+                                (rgba[2] * 255.0) as u8,
+                                (rgba[3] * 255.0) as u8,
+                            ),
+                            self.color_name_from_hex(color),
+                            *count,
+                            is_highlighted(&self.model.highlighted_ids, ids),
+                            true,
+                        );
+                        crate::acceptance::record(
+                            &format!("parts:panel-color:{}:{color}", group.size),
+                            row.rect,
+                        );
+                        row.clicked().then(|| ids.clone())
+                    };
+                    if let Some(ids) = clicked_ids {
+                        self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                     }
                 }
             }
@@ -2145,13 +2216,13 @@ fn load_cached_state() -> Option<Value> {
     let window = web_sys::window()?;
     let storage = window.local_storage().ok()??;
     let text = storage.get_item(STORAGE_KEY).ok()??;
-    let cached: Value = serde_json::from_str(&text).ok()?;
+    let mut cached: Value = serde_json::from_str(&text).ok()?;
     let mut state = engine_initial_state();
     for key in ["design", "selectedColor", "selectedLength"] {
-        if let Some(value) = cached.get(key)
+        if let Some(value) = cached.as_object_mut().and_then(|object| object.remove(key))
             && let Some(object) = state.as_object_mut()
         {
-            object.insert(key.to_owned(), value.clone());
+            object.insert(key.to_owned(), value);
         }
     }
     Some(state)
@@ -3007,6 +3078,7 @@ fn install_cjk_font(ctx: &egui::Context) {
     let semibold = "Quadro Selawik Semibold".to_owned();
     let bold = "Quadro Selawik Bold".to_owned();
     let cjk = "Quadro CJK".to_owned();
+    let zoom = "Quadro Zoom Glyphs".to_owned();
     fonts.font_data.insert(
         regular.clone(),
         std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
@@ -3031,12 +3103,18 @@ fn install_cjk_font(ctx: &egui::Context) {
             "../assets/NotoSansCJKsc-Editor.otf"
         ))),
     );
+    fonts.font_data.insert(
+        zoom.clone(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/Ubuntu-Light-Zoom.ttf"
+        ))),
+    );
     let proportional = fonts
         .families
         .entry(egui::FontFamily::Proportional)
         .or_default();
     proportional.clear();
-    proportional.extend([regular.clone(), cjk.clone()]);
+    proportional.extend([regular.clone(), cjk.clone(), zoom.clone()]);
     proportional.append(&mut fallback);
     fonts.families.insert(
         egui::FontFamily::Name(FONT_SEMIBOLD.into()),

@@ -239,8 +239,8 @@ fn complete_design(mut value: Value) -> Result<Design, String> {
     serde_json::from_value(value).map_err(|error| type_error(&error.to_string()))
 }
 
-fn state_from_value(state: Value) -> Result<State, String> {
-    serde_json::from_value(state).map_err(|error| type_error(&error.to_string()))
+fn state_from_value(state: &Value) -> Result<State, String> {
+    State::deserialize(state).map_err(|error| type_error(&error.to_string()))
 }
 
 fn state_to_value(state: &State) -> Result<Value, String> {
@@ -1609,25 +1609,49 @@ pub fn reduce_design_state_json(
     action: Value,
     id_seed: f64,
 ) -> Result<Value, String> {
-    let action_name = action_type(&action)?;
-    validate_state_container(&state)?;
+    reduce_design_state_json_with_change(state, action, id_seed).map(|(state, _)| state)
+}
+
+pub fn reduce_design_state_json_with_change(
+    state: Value,
+    action: Value,
+    id_seed: f64,
+) -> Result<(Value, bool), String> {
+    reduce_design_state_value(&state, &action, id_seed)
+}
+
+pub fn reduce_design_state_json_ref(
+    state: &Value,
+    action: &Value,
+    id_seed: f64,
+) -> Result<(Value, bool), String> {
+    reduce_design_state_value(state, action, id_seed)
+}
+
+fn reduce_design_state_value(
+    state: &Value,
+    action: &Value,
+    id_seed: f64,
+) -> Result<(Value, bool), String> {
+    let action_name = action_type(action)?;
+    validate_state_container(state)?;
     let Some(action_name) = action_name else {
-        return Ok(state);
+        return Ok((state.clone(), false));
     };
-    let mut typed = state_from_value(state.clone())?;
+    let mut typed = state_from_value(state)?;
     let mut ids = IdGenerator::new(id_seed);
 
     if action_name == "UNDO" {
         let Some(previous) = typed.past.pop() else {
-            return state_to_value(&typed);
+            return Ok((state_to_value(&typed)?, false));
         };
         typed.future.insert(0, typed.design.clone());
         typed.future.truncate(HISTORY_LIMIT);
-        return state_to_value(&restore_design(typed, previous));
+        return Ok((state_to_value(&restore_design(typed, previous))?, true));
     }
     if action_name == "REDO" {
         if typed.future.is_empty() {
-            return state_to_value(&typed);
+            return Ok((state_to_value(&typed)?, false));
         }
         let next_design = typed.future.remove(0);
         typed.past.push(typed.design.clone());
@@ -1635,11 +1659,11 @@ pub fn reduce_design_state_json(
             let drain = typed.past.len() - HISTORY_LIMIT;
             typed.past.drain(0..drain);
         }
-        return state_to_value(&restore_design(typed, next_design));
+        return Ok((state_to_value(&restore_design(typed, next_design))?, true));
     }
 
     let old_design = typed.design.clone();
-    let (mut next, design_replaced) = reduce_state(&typed, &action, &action_name, &mut ids)?;
+    let (mut next, design_replaced) = reduce_state(&typed, action, &action_name, &mut ids)?;
     if matches!(action_name.as_str(), "SET_DESIGN" | "LOAD_PREVIEW") {
         next.past.clear();
         next.future.clear();
@@ -1651,7 +1675,7 @@ pub fn reduce_design_state_json(
         }
         next.future.clear();
     }
-    state_to_value(&next)
+    Ok((state_to_value(&next)?, design_replaced))
 }
 
 #[cfg(test)]
@@ -1672,19 +1696,26 @@ mod tests {
     #[test]
     fn add_tube_and_undo_follow_reducer_history() -> Result<(), String> {
         let initial = initial_state()?;
-        let red =
-            reduce_design_state_json(initial, json!({"type": "SET_COLOR", "color": "red"}), 10.0)?;
-        let added = reduce_design_state_json(
+        let (red, design_changed) = reduce_design_state_json_with_change(
+            initial,
+            json!({"type": "SET_COLOR", "color": "red"}),
+            10.0,
+        )?;
+        assert!(!design_changed);
+        let (added, design_changed) = reduce_design_state_json_with_change(
             red,
             json!({"type": "ADD_TUBE", "connectorId": "c_origin", "direction": [1, 0, 0]}),
             100.0,
         )?;
+        assert!(design_changed);
         assert_eq!(
             added["design"]["tubes"][0]["id"],
             Value::String("t_100".to_owned())
         );
         assert_eq!(added["past"].as_array().map(Vec::len), Some(1));
-        let undone = reduce_design_state_json(added, json!({"type": "UNDO"}), 0.0)?;
+        let (undone, design_changed) =
+            reduce_design_state_json_with_change(added, json!({"type": "UNDO"}), 0.0)?;
+        assert!(design_changed);
         assert_eq!(undone["design"]["tubes"].as_array().map(Vec::len), Some(0));
         assert_eq!(undone["future"].as_array().map(Vec::len), Some(1));
         Ok(())

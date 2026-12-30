@@ -133,7 +133,7 @@ impl Default for StateView {
 
 impl StateView {
     pub fn from_json(value: &Value) -> Option<Self> {
-        serde_json::from_value(value.clone()).ok()
+        Self::deserialize(value).ok()
     }
 }
 

@@ -14,4 +14,7 @@ mod pinned;
 #[path = "../../quadro-domain/src/port.rs"]
 mod domain;
 
-pub use domain::{initial_state, reduce_design_state_json};
+pub use domain::{
+    initial_state, reduce_design_state_json, reduce_design_state_json_ref,
+    reduce_design_state_json_with_change,
+};

@@ -62,6 +62,7 @@ pub struct SceneEmphasis<'a> {
 }
 
 impl SceneMesh {
+    #[cfg(test)]
     pub fn from_design(
         design: &DesignView,
         selected: &[String],
@@ -99,7 +100,8 @@ impl SceneMesh {
             camera_eye,
             arrows,
         } = emphasis;
-        let mut vertices = Vec::new();
+        let mut vertices =
+            Vec::with_capacity(estimated_vertex_capacity(design, camera_eye, arrows.len()));
         let is_selected = |id: &str| selected.iter().any(|item| item == id);
         let is_highlighted = |id: &str| highlighted.iter().any(|item| item == id);
         let is_hovered = |id: &str| hovered == Some(id);
@@ -404,6 +406,45 @@ fn lod_segments(camera_eye: Vec3, point: Vec3) -> usize {
     } else {
         8
     }
+}
+
+fn estimated_vertex_capacity(design: &DesignView, camera_eye: Vec3, arrow_count: usize) -> usize {
+    let mut capacity = 0_usize;
+    for tube in &design.tubes {
+        if !tube.visible {
+            continue;
+        }
+        if tube.curved.unwrap_or(false) && tube.curve_end.is_some() {
+            capacity += 24 * 12 * lod_segments(camera_eye, Vec3::ZERO);
+        } else {
+            let start = qdf_point(tube.position);
+            let end = qdf_point(tube.far_point());
+            if start.distance(end) >= 0.001 {
+                capacity += 12 * lod_segments(camera_eye, (start + end) * 0.5);
+            }
+        }
+    }
+    for connector in &design.connectors {
+        if !connector.visible {
+            continue;
+        }
+        let center = qdf_point(connector.position);
+        let segments = lod_segments(camera_eye, center);
+        capacity += 6 * segments * (segments - 1);
+        let connector_key = point_key(connector.position);
+        let caps = design
+            .tubes
+            .iter()
+            .map(|tube| {
+                usize::from(point_key(tube.position) == connector_key)
+                    + usize::from(point_key(tube.far_point()) == connector_key)
+            })
+            .sum::<usize>();
+        capacity += caps * 12 * segments;
+    }
+    capacity += design.corners.len() * 16 * 12;
+    capacity += (design.panels.len() + design.bridges.len()) * 512;
+    capacity + arrow_count * 144
 }
 
 fn push_connector_caps(
@@ -1728,6 +1769,10 @@ mod tests {
         }))
         .expect("tube fixture");
         let plain = SceneMesh::from_design(&design, &[], &[], 4);
+        assert!(
+            estimated_vertex_capacity(&design, Vec3::new(2.0, 1.5, 2.0), 0,)
+                >= plain.vertices.len()
+        );
         let hovered = SceneMesh::from_design_with(
             &design,
             SceneEmphasis {

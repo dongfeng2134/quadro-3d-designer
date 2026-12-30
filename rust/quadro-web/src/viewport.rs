@@ -206,21 +206,13 @@ impl Viewport {
         ViewportAction::Select { id, additive }
     }
 
-    pub fn set_scene(
-        &mut self,
-        design: &DesignView,
-        selected: &[String],
-        highlighted: &[String],
-        revision: u64,
-    ) {
+    pub fn set_scene(&mut self, revision: u64) {
         if revision == self.revision {
             return;
         }
         self.revision = revision;
         self.emphasis_key.clear();
         self.paint_revision = self.paint_revision.wrapping_add(1);
-        self.vertices =
-            Arc::new(SceneMesh::from_design(design, selected, highlighted, revision).vertices);
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, input: ViewportInput<'_>) -> Option<ViewportAction> {
@@ -1219,15 +1211,25 @@ fn sample_bilinear(level: &[[f32; 4]], size: usize, u: f32, v: f32) -> [f32; 4] 
     })
 }
 
+fn gizmo_key(center_px: Vec2, size_px: u32) -> [i32; 4] {
+    let left = (center_px.x - size_px as f32 * 0.5).floor() as i32;
+    let top = (center_px.y - size_px as f32 * 0.5).floor() as i32;
+    [
+        left,
+        top,
+        (center_px.x * 256.0).round() as i32,
+        (center_px.y * 256.0).round() as i32,
+    ]
+}
+
 fn render_gizmo_head(
     source: &egui::ColorImage,
     center_px: Vec2,
     size_px: u32,
     lod_bias: f32,
     alpha_threshold: f32,
-) -> ([i32; 4], egui::ColorImage) {
-    let left = (center_px.x - size_px as f32 * 0.5).floor() as i32;
-    let top = (center_px.y - size_px as f32 * 0.5).floor() as i32;
+) -> egui::ColorImage {
+    let [left, top, _, _] = gizmo_key(center_px, size_px);
     let mips = mip_chain(source);
     let lod = ((64.0 / size_px as f32).log2() + lod_bias).max(0.0);
     let low = (lod.floor() as usize).min(mips.len() - 1);
@@ -1266,15 +1268,7 @@ fn render_gizmo_head(
             });
         }
     }
-    (
-        [
-            left,
-            top,
-            (center_px.x * 256.0).round() as i32,
-            (center_px.y * 256.0).round() as i32,
-        ],
-        egui::ColorImage::new([size_px as usize, size_px as usize], pixels),
-    )
+    egui::ColorImage::new([size_px as usize, size_px as usize], pixels)
 }
 
 fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera, textures: Option<&mut GizmoTextures>) {
@@ -1307,14 +1301,15 @@ fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera, textures: Option<&m
             let center = anchor - vectors[index] - egui::vec2(0.0, 0.15);
             let center_px = Vec2::new(center.x * pixels_per_point, center.y * pixels_per_point);
             let size_px = (30.0 * pixels_per_point).round().max(1.0) as u32;
-            let (key, image) = render_gizmo_head(
-                &textures.negative_sources[index],
-                center_px,
-                size_px,
-                -0.18,
-                0.4,
-            );
+            let key = gizmo_key(center_px, size_px);
             if textures.negative_keys[index] != key {
+                let image = render_gizmo_head(
+                    &textures.negative_sources[index],
+                    center_px,
+                    size_px,
+                    -0.18,
+                    0.4,
+                );
                 textures.negative[index].set(image, egui::TextureOptions::NEAREST);
                 textures.negative_keys[index] = key;
             }
@@ -1338,14 +1333,15 @@ fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera, textures: Option<&m
             let center = anchor + vectors[index] - egui::vec2(0.0, 0.15);
             let center_px = Vec2::new(center.x * pixels_per_point, center.y * pixels_per_point);
             let size_px = (40.0 * pixels_per_point).round().max(1.0) as u32;
-            let (key, image) = render_gizmo_head(
-                &textures.positive_sources[index],
-                center_px,
-                size_px,
-                0.12,
-                0.3,
-            );
+            let key = gizmo_key(center_px, size_px);
             if textures.positive_keys[index] != key {
+                let image = render_gizmo_head(
+                    &textures.positive_sources[index],
+                    center_px,
+                    size_px,
+                    0.12,
+                    0.3,
+                );
                 textures.positive[index].set(image, egui::TextureOptions::NEAREST);
                 textures.positive_keys[index] = key;
             }

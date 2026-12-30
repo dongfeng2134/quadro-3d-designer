@@ -128,6 +128,16 @@ export function quadroSetTestState(text) {
   window.__QUADRO_TEST_STATE__ = JSON.parse(text);
 }
 
+export function quadroPatchTestState(text) {
+  const patch = JSON.parse(text);
+  const current = window.__QUADRO_TEST_STATE__;
+  if (!current || typeof current !== 'object') {
+    window.__QUADRO_TEST_STATE__ = patch;
+    return;
+  }
+  Object.assign(current, patch);
+}
+
 export function quadroTakePendingAction() {
   return pendingActions.shift() ?? '';
 }
@@ -246,6 +256,8 @@ extern "C" {
     fn download_text(text: &str, name: &str, mime: &str);
     #[wasm_bindgen(js_name = quadroSetTestState)]
     fn set_test_state(text: &str);
+    #[wasm_bindgen(js_name = quadroPatchTestState)]
+    fn patch_test_state(text: &str);
     #[wasm_bindgen(js_name = quadroTakePendingAction)]
     fn take_pending_action() -> String;
     #[wasm_bindgen(js_name = quadroTakePendingCommand)]
@@ -353,6 +365,10 @@ impl BrowserBridge {
 
     pub fn publish_state(&self, text: &str) {
         set_test_state(text);
+    }
+
+    pub fn patch_state(&self, text: &str) {
+        patch_test_state(text);
     }
 
     pub fn publish_a11y(&self, text: &str) {

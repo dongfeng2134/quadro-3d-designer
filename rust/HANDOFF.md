@@ -13,6 +13,11 @@
   hover, clicked 3D direction arrows and arrow hover growth/emissive are also
   compared with reference crops, including micro-jitter clicks and legacy
   duplicate-ID repair on connectors.
+- The static package is 8.04 MB (WASM 7.95 MB) after removing 3.57 MB of
+  debug names, unused fallback fonts and duplicated loader output. A0128 WASM
+  linear memory is about 14.0 MB and remains stable across hover changes;
+  the original baseline was about 22.0 MB. The six visual mismatch values are
+  unchanged.
 - Fallback rate: the deliverable browser package no longer uses the
   React/Three runtime; the TypeScript tree remains as the recorded migration
   oracle and development-preview tooling.

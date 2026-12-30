@@ -105,6 +105,21 @@ See `DECISIONS.md`.
   are repaired on load so selection and connector arrows remain unambiguous.
   All three connector states have fixed 180×180 screenshot regressions.
 
+## Checkpoint 4
+
+- The static browser package was reduced from 12.78 MB to 8.04 MB without
+  changing the six visual scenes or the visible-click matrix. WASM debug
+  names, unused egui fonts, duplicated loader snippets and repeated full
+  state publication were removed; the licensed zoom-only glyph subset keeps
+  the previous pixels exact.
+- A0128 was reduced from about 22.0 MB to about 14.0 MB of WASM linear memory
+  and remains at that level across repeated hover changes because scene
+  vertices are preallocated. Reducer and model reads no longer clone the full
+  state and undo history.
+- `opt-level = "z"` and `wasm-opt -Oz` were not adopted: they regressed hover
+  response or compressed transfer size. The selected release profile keeps
+  `opt-level = "s"` with abort panics and one codegen unit.
+
 ## Out of Scope
 
 - Native desktop packaging.

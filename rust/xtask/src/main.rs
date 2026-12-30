@@ -74,8 +74,53 @@ fn build() -> Result<(), String> {
         .map_err(|error| format!("cannot copy index.html: {error}"))?;
     fs::copy(web.join("assets/favicon.svg"), dist.join("favicon.svg"))
         .map_err(|error| format!("cannot copy favicon.svg: {error}"))?;
+    minify_web_loader(&dist)?;
 
     println!("Browser package: {}", dist.display());
+    Ok(())
+}
+
+fn minify_web_loader(dist: &Path) -> Result<(), String> {
+    let repo = workspace_root()?
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "cannot resolve repository root".to_owned())?;
+    let esbuild = repo.join("node_modules/esbuild/bin/esbuild");
+    if !esbuild.is_file() {
+        return Err(format!(
+            "missing {}; run `pnpm install` first",
+            esbuild.display()
+        ));
+    }
+    let source = dist.join("quadro_web.js");
+    let bundle = dist.join("quadro_web.bundle.js");
+    let status = Command::new("node")
+        .arg(&esbuild)
+        .arg(&source)
+        .args([
+            "--bundle",
+            "--minify",
+            "--format=esm",
+            "--target=es2022",
+            // wasm-bindgen 0.2.130 imports the same inline snippet twice and
+            // emits both namespace imports under the same bundle key.
+            "--log-override:duplicate-object-key=silent",
+        ])
+        .arg(format!("--outfile={}", bundle.display()))
+        .status()
+        .map_err(|error| format!("failed to start esbuild through node: {error}"))?;
+    if !status.success() {
+        return Err("esbuild failed to minify the wasm-bindgen loader".to_owned());
+    }
+    fs::remove_file(&source)
+        .map_err(|error| format!("cannot replace {}: {error}", source.display()))?;
+    fs::rename(&bundle, &source)
+        .map_err(|error| format!("cannot install {}: {error}", source.display()))?;
+    let snippets = dist.join("snippets");
+    if snippets.exists() {
+        fs::remove_dir_all(&snippets)
+            .map_err(|error| format!("cannot remove {}: {error}", snippets.display()))?;
+    }
     Ok(())
 }
 

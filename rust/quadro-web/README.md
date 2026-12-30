@@ -11,6 +11,7 @@ file formats and geometry come from `quadro-core`.
 
 ```powershell
 rustup target add wasm32-unknown-unknown
+pnpm install
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 cargo run --manifest-path ../xtask/Cargo.toml -- build
 ```
