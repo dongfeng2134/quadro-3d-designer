@@ -62,6 +62,8 @@ fn build() -> Result<(), String> {
         .arg("--out-dir")
         .arg(&dist)
         .arg("--no-typescript")
+        .arg("--remove-name-section")
+        .arg("--remove-producers-section")
         .arg(&wasm)
         .status()
         .map_err(|error| format!("failed to start wasm-bindgen: {error}"))?;
