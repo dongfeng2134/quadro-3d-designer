@@ -7,10 +7,19 @@ use serde_json::{Value, json};
 
 const STORAGE_KEY: &str = "quadro-autosave";
 const LANGUAGE_KEY: &str = "quadro-lang";
-const BG: Color32 = Color32::from_rgb(17, 24, 39);
-const PANEL: Color32 = Color32::from_rgb(31, 41, 55);
-const MUTED: Color32 = Color32::from_rgb(156, 163, 175);
-const ACCENT: Color32 = Color32::from_rgb(37, 99, 235);
+const BG: Color32 = Color32::from_rgb(16, 24, 40);
+const PANEL: Color32 = Color32::from_rgb(16, 24, 40);
+const GRAY_800: Color32 = Color32::from_rgb(30, 41, 57);
+const GRAY_700: Color32 = Color32::from_rgb(55, 65, 81);
+const TEXT: Color32 = Color32::from_rgb(209, 213, 220);
+const MUTED: Color32 = Color32::from_rgb(153, 161, 175);
+const LABEL: Color32 = Color32::from_rgb(106, 114, 130);
+const ACCENT: Color32 = Color32::from_rgb(21, 93, 252);
+const NEW_FILE: Color32 = Color32::from_rgb(25, 60, 184);
+const RED_CLEAR_BG: Color32 = Color32::from_rgb(130, 24, 26);
+const RED_CLEAR_TEXT: Color32 = Color32::from_rgb(255, 162, 162);
+const FONT_SEMIBOLD: &str = "Quadro Semibold";
+const FONT_BOLD: &str = "Quadro Bold";
 
 const COLORS: [(&str, &str, Color32); 4] = [
     ("red", "#e53e3e", Color32::from_rgb(229, 62, 62)),
@@ -71,6 +80,8 @@ pub struct QuadroApp {
     confirm_clear: bool,
     parts_collapsed: bool,
     toast_deadline: Option<f64>,
+    random_color_texture: egui::TextureHandle,
+    github_texture: egui::TextureHandle,
 }
 
 impl QuadroApp {
@@ -95,6 +106,19 @@ impl QuadroApp {
             .and_then(|window| window.inner_width().ok())
             .and_then(|width| width.as_f64())
             .is_some_and(|width| width < 768.0);
+        let random_color_texture = cc.egui_ctx.load_texture(
+            "quadro-random-color",
+            random_color_image(),
+            egui::TextureOptions::LINEAR,
+        );
+        let github_texture = cc.egui_ctx.load_texture(
+            "quadro-github-mark",
+            egui::ColorImage::from_rgba_unmultiplied(
+                [16, 16],
+                include_bytes!("../assets/github-mark.rgba"),
+            ),
+            egui::TextureOptions::NEAREST,
+        );
         let mut app = Self {
             viewport: Viewport::default(),
             state,
@@ -114,6 +138,8 @@ impl QuadroApp {
             confirm_clear: false,
             parts_collapsed,
             toast_deadline: None,
+            random_color_texture,
+            github_texture,
         };
         app.revision = 1;
         app.viewport.set_scene(
@@ -961,18 +987,46 @@ impl QuadroApp {
     }
 
     fn draw_toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        let narrow = ui.ctx().content_rect().width() < 768.0;
+        let content_width = (ui.available_width() - if narrow { 15.0 } else { 0.0 }).max(0.0);
+        ui.set_width(content_width);
+        let header = ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(egui::RichText::new("QUADRO").strong().size(18.0));
-                ui.label(
-                    egui::RichText::new(self.text("Designer", "攀爬架设计器"))
-                        .color(Color32::from_gray(200))
-                        .size(11.0),
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let title = tracked_galley(
+                    ui.painter(),
+                    "QUADRO",
+                    egui::FontId::new(16.0, bold_family()),
+                    Color32::WHITE,
+                    0.5,
+                );
+                let (title_slot, _) =
+                    ui.allocate_exact_size(egui::vec2(96.0, 20.0), egui::Sense::hover());
+                ui.painter().galley(
+                    title_slot.left_top() - egui::vec2(0.0, 1.0),
+                    title,
+                    Color32::WHITE,
+                );
+                let subtitle = tracked_galley(
+                    ui.painter(),
+                    self.text("Designer", "攀爬架设计器"),
+                    egui::FontId::new(16.0, semibold_family()),
+                    TEXT,
+                    0.0,
+                );
+                let (subtitle_slot, _) =
+                    ui.allocate_exact_size(egui::vec2(96.0, 20.0), egui::Sense::hover());
+                ui.painter().galley(
+                    subtitle_slot.left_top() - egui::vec2(2.0, 0.0),
+                    subtitle,
+                    TEXT,
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                if ui
-                    .small_button(self.text("中文", "EN"))
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let language_button = language_button(ui, self.text("中文", "EN"));
+                crate::acceptance::record("layout:language", language_button.rect);
+                if language_button
                     .on_hover_text("Switch language / 切换语言")
                     .clicked()
                 {
@@ -983,42 +1037,82 @@ impl QuadroApp {
                     save_language(self.language);
                     self.publish_test_state();
                 }
-                github_button(ui, self.text("View source on GitHub", "在 GitHub 查看源码"));
+                let github = github_button(
+                    ui,
+                    self.text("View source on GitHub", "在 GitHub 查看源码"),
+                    self.github_texture.id(),
+                );
+                crate::acceptance::record("layout:github", github.rect);
             });
         });
-        ui.add_space(4.0);
-        ui.label(
-            egui::RichText::new(self.text(
+        crate::acceptance::record("layout:header", header.response.rect);
+        ui.add_space(12.0);
+        let paragraph_text = self.text(
                 "Left-drag: box select · Right-drag: rotate · Middle-drag: pan · Wheel: zoom · Alt: free move",
                 "左键拖动框选 · 右键旋转 · 中键平移 · 滚轮缩放 · Alt 自由移动",
-            ))
-            .color(MUTED)
-            .size(10.0),
+            );
+        let paragraph = ui.label(
+            egui::RichText::new(paragraph_text)
+                .color(Color32::TRANSPARENT)
+                .size(10.0)
+                .extra_letter_spacing(0.12)
+                .line_height(Some(16.25)),
         );
-        ui.add_space(14.0);
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = content_width;
+        let mut format = egui::TextFormat::simple(egui::FontId::proportional(10.0), LABEL);
+        format.extra_letter_spacing = 0.12;
+        format.line_height = Some(16.25);
+        job.append(paragraph_text, 0.0, format);
+        let paragraph_galley = ui.painter().layout_job(job);
+        ui.painter().galley(
+            paragraph.rect.left_top() - egui::vec2(0.0, 1.0),
+            paragraph_galley,
+            LABEL,
+        );
+        crate::acceptance::record("layout:camera-controls", paragraph.rect);
+        ui.add_space(12.5);
 
-        ui.columns(2, |columns| {
-            let can_undo = self
-                .state
-                .get("past")
-                .and_then(Value::as_array)
-                .is_some_and(|items| !items.is_empty());
-            let can_redo = self
-                .state
-                .get("future")
-                .and_then(Value::as_array)
-                .is_some_and(|items| !items.is_empty());
-            let undo = columns[0].add_enabled(
-                can_undo,
-                egui::Button::new(format!("↶ {}", self.text("Undo", "撤销"))),
+        let can_undo = self
+            .state
+            .get("past")
+            .and_then(Value::as_array)
+            .is_some_and(|items| !items.is_empty());
+        let can_redo = self
+            .state
+            .get("future")
+            .and_then(Value::as_array)
+            .is_some_and(|items| !items.is_empty());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let button_width = (content_width - 4.0) / 2.0;
+            let undo = flat_button(
+                ui,
+                &format!("↶ {}", self.text("Undo", "撤销")),
+                button_width,
+                28.0,
+                GRAY_800,
+                TEXT,
+                FlatButtonOptions {
+                    enabled: can_undo,
+                    ..CENTER_BUTTON
+                },
             );
             crate::acceptance::record("undo", undo.rect);
             if undo.clicked() {
                 self.dispatch(json!({ "type": "UNDO" }));
             }
-            let redo = columns[1].add_enabled(
-                can_redo,
-                egui::Button::new(format!("↷ {}", self.text("Redo", "重做"))),
+            let redo = flat_button(
+                ui,
+                &format!("↷ {}", self.text("Redo", "重做")),
+                button_width,
+                28.0,
+                GRAY_800,
+                TEXT,
+                FlatButtonOptions {
+                    enabled: can_redo,
+                    ..CENTER_BUTTON
+                },
             );
             crate::acceptance::record("redo", redo.rect);
             if redo.clicked() {
@@ -1027,30 +1121,20 @@ impl QuadroApp {
         });
 
         section(ui, self.text("Color", "颜色"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let color_width = ((content_width - 32.0) / 5.0).min(32.0);
                 for (name, _, color) in COLORS {
                     let selected = self.model.selected_color == name;
-                    let response = ui.add(
-                        egui::Button::new("")
-                            .fill(color)
-                            .min_size(egui::vec2(34.0, 34.0))
-                            .stroke(Stroke::new(
-                                if selected { 2.0 } else { 1.0 },
-                                if selected {
-                                    Color32::WHITE
-                                } else {
-                                    Color32::from_gray(60)
-                                },
-                            )),
-                    );
+                    let response = color_chip_button(ui, color, selected, color_width);
                     crate::acceptance::record(&format!("color:{name}"), response.rect);
                     if response.clicked() {
                         self.dispatch(json!({ "type": "SET_COLOR", "color": name }));
                     }
                 }
                 let selected = self.model.selected_color == "random";
-                let response = random_color_button(ui, selected);
+                let response =
+                    random_color_button(ui, selected, color_width, self.random_color_texture.id());
                 crate::acceptance::record("color:random", response.rect);
                 if response
                     .on_hover_text(self.text("Random", "随机颜色"))
@@ -1062,12 +1146,19 @@ impl QuadroApp {
         });
 
         section(ui, self.text("Tube Length", "管子长度"), |ui| {
-            ui.columns(3, |columns| {
-                for (index, length) in LENGTHS.into_iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let button_width = (content_width - 8.0) / 3.0;
+                for length in LENGTHS {
                     let selected = self.model.selected_length == f64::from(length);
-                    let response = columns[index].add_sized(
-                        [64.0, 27.0],
-                        egui::Button::new(format!("{length}cm")).selected(selected),
+                    let response = flat_button(
+                        ui,
+                        &format!("{length}cm"),
+                        button_width,
+                        28.0,
+                        if selected { ACCENT } else { GRAY_800 },
+                        if selected { Color32::WHITE } else { TEXT },
+                        CENTER_BUTTON,
                     );
                     crate::acceptance::record(&format!("length:{length}"), response.rect);
                     if response.clicked() {
@@ -1155,7 +1246,7 @@ impl QuadroApp {
 
         self.draw_selected_object(ui);
 
-        let remaining = ui.available_height() - 250.0;
+        let remaining = ui.available_height() - 246.0;
         if remaining > 0.0 {
             ui.add_space(remaining);
         }
@@ -1164,13 +1255,15 @@ impl QuadroApp {
             self.draw_autosave(ui);
         }
 
-        section(ui, self.text("File", "文件"), |ui| {
+        section_with_gap(ui, 4.0, self.text("File", "文件"), |ui| {
             ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
                 if observed_file_button(
                     ui,
                     "file:import",
                     self.text("Import", "导入"),
-                    Color32::from_rgb(55, 65, 81),
+                    GRAY_800,
+                    TEXT,
                 ) {
                     self.browser.pick_file();
                 }
@@ -1178,7 +1271,8 @@ impl QuadroApp {
                     ui,
                     "file:export-qdf",
                     self.text("Export QDF", "导出 QDF"),
-                    Color32::from_rgb(55, 65, 81),
+                    GRAY_800,
+                    TEXT,
                 ) {
                     self.export_qdf();
                 }
@@ -1186,7 +1280,8 @@ impl QuadroApp {
                     ui,
                     "file:export-json",
                     self.text("Export JSON", "导出 JSON"),
-                    Color32::from_rgb(55, 65, 81),
+                    GRAY_800,
+                    TEXT,
                 ) {
                     self.export_json();
                 }
@@ -1194,7 +1289,8 @@ impl QuadroApp {
                     ui,
                     "file:clear",
                     self.text("Clear All", "清空全部"),
-                    Color32::from_rgb(127, 29, 29),
+                    RED_CLEAR_BG,
+                    RED_CLEAR_TEXT,
                 ) {
                     self.confirm_clear = true;
                 }
@@ -1243,11 +1339,13 @@ impl QuadroApp {
                         });
                     });
                 } else {
+                    ui.spacing_mut().item_spacing.y = 4.0;
                     if observed_file_button(
                         ui,
                         "file:new",
                         self.text("New file…", "新建文件…"),
-                        Color32::from_rgb(30, 64, 175),
+                        NEW_FILE,
+                        Color32::WHITE,
                     ) && let Ok(text) = self.design_json_text()
                     {
                         self.autosave_status = AutoSaveStatus::Saving;
@@ -1257,7 +1355,8 @@ impl QuadroApp {
                         ui,
                         "file:open",
                         self.text("Open file…", "打开文件…"),
-                        Color32::from_rgb(55, 65, 81),
+                        GRAY_800,
+                        TEXT,
                     ) {
                         self.browser.open_linked_file();
                     }
@@ -1521,42 +1620,47 @@ impl QuadroApp {
 
     fn draw_parts(&mut self, ui: &mut egui::Ui) {
         let narrow = ui.ctx().content_rect().width() < 768.0;
-        if narrow {
-            let label = format!(
-                "{} {}",
-                self.text("Parts List", "零件清单"),
-                if self.parts_collapsed { "▸" } else { "▾" }
-            );
-            if ui
-                .add_sized(
-                    [ui.available_width(), 32.0],
-                    egui::Button::new(label).fill(Color32::TRANSPARENT),
-                )
-                .clicked()
-            {
-                self.parts_collapsed = !self.parts_collapsed;
-            }
-            if self.parts_collapsed {
-                return;
-            }
-        } else {
-            ui.heading(self.text("Parts List", "零件清单"));
+        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+        let (header_rect, header) = parts_header(
+            ui,
+            self.text("Parts List", "零件清单"),
+            self.parts_collapsed,
+            if narrow { 39.0 } else { 47.0 },
+            if narrow { 12.0 } else { 16.0 },
+        );
+        crate::acceptance::record("parts:toggle", header_rect);
+        if header.clicked() {
+            self.parts_collapsed = !self.parts_collapsed;
         }
-        ui.add_space(8.0);
+        if self.parts_collapsed {
+            return;
+        }
+        egui::Frame::NONE
+            .inner_margin(egui::Margin {
+                left: 16,
+                right: 16,
+                top: 0,
+                bottom: 16,
+            })
+            .show(ui, |ui| self.draw_parts_body(ui));
+    }
+
+    fn draw_parts_body(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
         if !self.parts.tube_groups.is_empty() {
-            ui.label(
-                egui::RichText::new(format!(
+            parts_heading(
+                ui,
+                &format!(
                     "{} ({})",
                     self.text("Tubes", "管子"),
                     self.model.design.tubes.len()
-                ))
-                .strong(),
+                ),
             );
             for group in self.parts.tube_groups.clone() {
                 let ids = group.ids.clone();
-                if part_row(
+                if tube_group_row(
                     ui,
-                    &format!("{}cm", group.length),
+                    group.length,
                     group.count,
                     is_highlighted(&self.model.highlighted_ids, &ids),
                 )
@@ -1566,43 +1670,33 @@ impl QuadroApp {
                 }
                 for color in group.colors.clone() {
                     let ids = color.ids.clone();
-                    ui.horizontal(|ui| {
-                        ui.add_space(12.0);
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::hover());
-                        ui.painter().circle_filled(
-                            rect.center(),
-                            4.0,
-                            color_from_name(&color.color),
-                        );
-                        if ui
-                            .selectable_label(
-                                is_highlighted(&self.model.highlighted_ids, &ids),
-                                self.color_name(&color.color),
-                            )
-                            .clicked()
-                        {
-                            self.dispatch(json!({
-                                "type": "SET_HIGHLIGHT",
-                                "ids": ids,
-                            }));
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(format!("×{}", color.count));
-                        });
-                    });
+                    if parts_color_row(
+                        ui,
+                        color_from_name(&color.color),
+                        self.color_name(&color.color),
+                        color.count,
+                        is_highlighted(&self.model.highlighted_ids, &ids),
+                        false,
+                    )
+                    .clicked()
+                    {
+                        self.dispatch(json!({
+                            "type": "SET_HIGHLIGHT",
+                            "ids": ids,
+                        }));
+                    }
                 }
             }
+            ui.add_space(16.0);
         }
-        ui.add_space(10.0);
         if !self.parts.connector_groups.is_empty() || !self.parts.corner_ids.is_empty() {
-            ui.label(
-                egui::RichText::new(format!(
+            parts_heading(
+                ui,
+                &format!(
                     "{} ({})",
                     self.text("Connectors", "连接件"),
                     self.model.design.connectors.len() + self.model.design.corners.len()
-                ))
-                .strong(),
+                ),
             );
             for group in self.parts.connector_groups.clone() {
                 let ids = group.ids.clone();
@@ -1620,9 +1714,9 @@ impl QuadroApp {
             }
             if !self.parts.corner_ids.is_empty() {
                 let ids = self.parts.corner_ids.clone();
-                if part_row(
+                if corner_part_row(
                     ui,
-                    &format!("⤹ {}", self.text("45° Corner", "45° 拐角")),
+                    self.text("45° Corner", "45° 拐角"),
                     ids.len(),
                     is_highlighted(&self.model.highlighted_ids, &ids),
                 )
@@ -1631,23 +1725,22 @@ impl QuadroApp {
                     self.dispatch(json!({ "type": "SET_HIGHLIGHT", "ids": ids }));
                 }
             }
+            ui.add_space(16.0);
         }
-        ui.add_space(10.0);
         if !self.parts.panel_groups.is_empty() {
-            ui.label(
-                egui::RichText::new(format!(
+            parts_heading(
+                ui,
+                &format!(
                     "{} ({})",
                     self.text("Panels", "面板"),
                     self.model.design.panels.len()
-                ))
-                .strong(),
+                ),
             );
             for group in self.parts.panel_groups.clone() {
                 let ids = group.ids.clone();
-                if part_row(
+                if panel_group_row(
                     ui,
                     &group.size,
-                    group.count,
                     is_highlighted(&self.model.highlighted_ids, &ids),
                 )
                 .clicked()
@@ -1656,48 +1749,58 @@ impl QuadroApp {
                 }
                 for (color, count, ids) in group.colors {
                     let rgba = color_rgba(&color);
-                    ui.horizontal(|ui| {
-                        ui.add_space(12.0);
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::hover());
-                        ui.painter().rect_filled(
-                            rect,
-                            0.0,
-                            Color32::from_rgba_unmultiplied(
-                                (rgba[0] * 255.0) as u8,
-                                (rgba[1] * 255.0) as u8,
-                                (rgba[2] * 255.0) as u8,
-                                (rgba[3] * 255.0) as u8,
-                            ),
-                        );
-                        if ui
-                            .selectable_label(
-                                is_highlighted(&self.model.highlighted_ids, &ids),
-                                self.color_name_from_hex(&color),
-                            )
-                            .clicked()
-                        {
-                            self.dispatch(json!({
-                                "type": "SET_HIGHLIGHT",
-                                "ids": ids,
-                            }));
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(format!("×{count}"));
-                        });
-                    });
+                    if parts_color_row(
+                        ui,
+                        Color32::from_rgba_unmultiplied(
+                            (rgba[0] * 255.0) as u8,
+                            (rgba[1] * 255.0) as u8,
+                            (rgba[2] * 255.0) as u8,
+                            (rgba[3] * 255.0) as u8,
+                        ),
+                        self.color_name_from_hex(&color),
+                        count,
+                        is_highlighted(&self.model.highlighted_ids, &ids),
+                        true,
+                    )
+                    .clicked()
+                    {
+                        self.dispatch(json!({
+                            "type": "SET_HIGHLIGHT",
+                            "ids": ids,
+                        }));
+                    }
                 }
             }
+            ui.add_space(16.0);
         }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(self.text("Total Parts", "零件总数"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(self.parts.total.to_string());
-                });
-            });
-        });
+        let footer_y = ui.cursor().min.y;
+        let body_rect = ui.max_rect();
+        let border_y = footer_y.round();
+        ui.painter().rect_filled(
+            egui::Rect::from_min_max(
+                egui::pos2(body_rect.left(), border_y),
+                egui::pos2(body_rect.right(), border_y + 1.0),
+            ),
+            0.0,
+            GRAY_800,
+        );
+        ui.add_space(13.0);
+        let (row, _) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), egui::Sense::hover());
+        ui.painter().text(
+            egui::pos2(row.left(), row.center().y),
+            egui::Align2::LEFT_CENTER,
+            self.text("Total Parts", "零件总数"),
+            egui::FontId::new(12.0, egui::FontFamily::Proportional),
+            Color32::WHITE,
+        );
+        ui.painter().text(
+            egui::pos2(row.right(), row.center().y),
+            egui::Align2::RIGHT_CENTER,
+            self.parts.total.to_string(),
+            egui::FontId::new(12.0, egui::FontFamily::Proportional),
+            Color32::WHITE,
+        );
     }
 
     fn connector_label(&self, key: &str) -> String {
@@ -1869,32 +1972,51 @@ impl eframe::App for QuadroApp {
             self.dispatch(json!({ "type": "REDO" }));
         }
         let narrow = ctx.content_rect().width() < 768.0;
+        let mut mobile_scrollbar = None;
         if narrow {
-            let parts_height = if self.parts_collapsed { 60.0 } else { 240.0 };
+            let edge_height = ctx.content_rect().height() * 0.45;
+            let parts_height = if self.parts_collapsed {
+                40.0
+            } else {
+                edge_height + 1.0
+            };
             egui::Panel::bottom("quadro-parts")
                 .exact_size(parts_height)
-                .frame(panel_frame())
+                .frame(egui::Frame::new().fill(BG))
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| self.draw_parts(ui));
                 });
-            egui::Panel::bottom("quadro-toolbar")
-                .exact_size(354.0)
+            let toolbar_panel = egui::Panel::bottom("quadro-toolbar")
+                .exact_size(edge_height)
                 .frame(panel_frame())
                 .show(ui, |ui| {
-                    egui::ScrollArea::vertical().show(ui, |ui| self.draw_toolbar(ui));
+                    egui::ScrollArea::vertical().show(ui, |ui| self.draw_toolbar(ui))
                 });
+            let scroll = &toolbar_panel.inner;
+            mobile_scrollbar = Some((
+                toolbar_panel.response.rect,
+                scroll.state.clamped_offset().y,
+                scroll.content_size.y,
+                scroll.inner_rect.height(),
+            ));
         } else {
             egui::Panel::left("quadro-toolbar")
                 .exact_size(224.0)
                 .resizable(false)
-                .frame(panel_frame())
+                .show_separator_line(false)
+                .frame(panel_frame().inner_margin(egui::Margin {
+                    left: 16,
+                    right: 17,
+                    top: 16,
+                    bottom: 16,
+                }))
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| self.draw_toolbar(ui));
                 });
             egui::Panel::right("quadro-parts")
                 .exact_size(224.0)
                 .resizable(false)
-                .frame(panel_frame())
+                .frame(egui::Frame::new().fill(BG))
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| self.draw_parts(ui));
                 });
@@ -1923,6 +2045,35 @@ impl eframe::App for QuadroApp {
         let viewport_action = viewport_panel.inner;
         if let Some(action) = viewport_action {
             self.handle_viewport_action(action);
+        }
+        if let Some((rect, offset, content_height, viewport_height)) = mobile_scrollbar {
+            draw_mobile_scrollbar(&ctx, rect, offset, content_height, viewport_height);
+        }
+        if !narrow {
+            let left_border_x = ctx.content_rect().left() + 223.0;
+            ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("quadro-toolbar-border"),
+            ))
+            .line_segment(
+                [
+                    egui::pos2(left_border_x, ctx.content_rect().top()),
+                    egui::pos2(left_border_x, ctx.content_rect().bottom()),
+                ],
+                Stroke::new(1.0, GRAY_800),
+            );
+            let border_x = ctx.content_rect().right() - 224.0;
+            ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("quadro-parts-border"),
+            ))
+            .line_segment(
+                [
+                    egui::pos2(border_x, ctx.content_rect().top()),
+                    egui::pos2(border_x, ctx.content_rect().bottom()),
+                ],
+                Stroke::new(1.0, GRAY_800),
+            );
         }
         self.draw_clear_confirmation(&ctx);
         self.draw_toast(&ctx);
@@ -2073,7 +2224,44 @@ fn a11y_row(nodes: &mut Vec<Value>, label: impl Into<String>, action: Value) {
     }));
 }
 
-fn github_button(ui: &mut egui::Ui, tooltip: &str) -> egui::Response {
+fn language_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let font = egui::FontId::new(12.0, egui::FontFamily::Proportional);
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font.clone(), TEXT)
+        .size()
+        .x;
+    let width = text_width + 17.3;
+    let (slot, _) = ui.allocate_exact_size(egui::vec2(width, 28.0), egui::Sense::hover());
+    let rect = egui::Rect::from_min_size(
+        egui::pos2(slot.left(), slot.top() + 2.0),
+        egui::vec2(width, 24.0),
+    );
+    let response = ui.interact(
+        rect,
+        egui::Id::unique("quadro-language"),
+        egui::Sense::click(),
+    );
+    ui.painter().rect_filled(
+        rect,
+        4.0,
+        if response.hovered() {
+            GRAY_700
+        } else {
+            GRAY_800
+        },
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        font,
+        TEXT,
+    );
+    response
+}
+
+fn github_button(ui: &mut egui::Ui, tooltip: &str, texture: egui::TextureId) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
     let response = response.on_hover_text(tooltip);
     if response.clicked() {
@@ -2083,81 +2271,126 @@ fn github_button(ui: &mut egui::Ui, tooltip: &str) -> egui::Response {
     }
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        let background = Color32::from_rgb(55, 65, 81);
-        let white = Color32::from_rgb(229, 231, 235);
-        painter.rect_filled(rect, 3.0, background);
-        let center = rect.center();
-        let head = center + egui::vec2(0.0, -2.0);
-        painter.circle_filled(head, 5.8, white);
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                head + egui::vec2(-5.0, -2.2),
-                head + egui::vec2(-6.2, -7.0),
-                head + egui::vec2(-1.2, -4.6),
-            ],
-            white,
-            Stroke::NONE,
-        ));
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                head + egui::vec2(5.0, -2.2),
-                head + egui::vec2(6.2, -7.0),
-                head + egui::vec2(1.2, -4.6),
-            ],
-            white,
-            Stroke::NONE,
-        ));
-        painter.circle_filled(center + egui::vec2(0.0, 5.0), 6.0, white);
-        painter.circle_filled(center + egui::vec2(0.0, 8.4), 2.7, background);
-        painter.line_segment(
-            [center + egui::vec2(4.6, 6.4), center + egui::vec2(7.2, 4.6)],
-            Stroke::new(1.7, white),
+        let background = if response.hovered() {
+            GRAY_700
+        } else {
+            GRAY_800
+        };
+        painter.rect_filled(rect, 4.0, background);
+        painter.image(
+            texture,
+            egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
         );
     }
     response
 }
 
-fn random_color_button(ui: &mut egui::Ui, selected: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::click());
+fn color_chip_button(
+    ui: &mut egui::Ui,
+    color: Color32,
+    selected: bool,
+    width: f32,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 32.0), egui::Sense::click());
+    let radius = if selected { 6.0 * 1.15 } else { 6.0 };
+    let narrow = ui.ctx().content_rect().width() < 768.0;
+    let paint_rect = if selected {
+        egui::Rect::from_center_size(rect.center(), rect.size() * 1.15)
+    } else if narrow {
+        rect.translate(egui::vec2(0.0, -0.5))
+    } else {
+        rect
+    };
+    ui.painter().rect_filled(paint_rect, radius, color);
+    if selected {
+        ui.painter().rect_stroke(
+            paint_rect,
+            radius,
+            Stroke::new(if selected { 2.0 * 1.15 } else { 0.0 }, Color32::WHITE),
+            egui::StrokeKind::Inside,
+        );
+    }
+    response
+}
+
+fn random_color_button(
+    ui: &mut egui::Ui,
+    selected: bool,
+    width: f32,
+    texture: egui::TextureId,
+) -> egui::Response {
+    let (slot, response) = ui.allocate_exact_size(egui::vec2(width, 32.0), egui::Sense::click());
+    let rect = if selected {
+        egui::Rect::from_center_size(slot.center(), slot.size() * 1.15)
+    } else {
+        slot
+    };
+    let radius = if selected { 6.0 * 1.15 } else { 6.0 };
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        let center = rect.center();
-        let radius = rect.width() * 0.48;
-        let palette = [
-            Color32::from_rgb(229, 62, 62),
-            Color32::from_rgb(237, 137, 54),
-            Color32::from_rgb(236, 201, 75),
-            Color32::from_rgb(56, 161, 105),
-            Color32::from_rgb(49, 130, 206),
-            Color32::from_rgb(128, 90, 213),
-            Color32::from_rgb(229, 62, 62),
-        ];
-        for index in 0..12 {
-            let start = index as f32 / 12.0 * std::f32::consts::TAU;
-            let end = (index + 1) as f32 / 12.0 * std::f32::consts::TAU;
-            let point =
-                |angle: f32| center + egui::vec2(angle.cos() * radius, angle.sin() * radius);
-            painter.add(egui::Shape::convex_polygon(
-                vec![center, point(start), point(end)],
-                palette[index * 6 / 12],
-                Stroke::NONE,
-            ));
-        }
+        painter.image(
+            texture,
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
         painter.rect_stroke(
             rect,
-            4.0,
+            radius,
             Stroke::new(
-                if selected { 2.0 } else { 1.0 },
+                if selected { 2.0 * 1.15 } else { 0.0 },
                 if selected {
                     Color32::WHITE
                 } else {
-                    Color32::from_gray(60)
+                    Color32::TRANSPARENT
                 },
             ),
             egui::StrokeKind::Inside,
         );
     }
     response
+}
+
+fn random_color_image() -> egui::ColorImage {
+    let size = 64usize;
+    let half = size as f32 * 0.5;
+    let corner_radius = 12.0_f32;
+    let stops = [
+        [229, 62, 62],
+        [236, 201, 75],
+        [56, 161, 105],
+        [49, 130, 206],
+        [229, 62, 62],
+    ];
+    let mut pixels = Vec::with_capacity(size * size);
+    for y in 0..size {
+        for x in 0..size {
+            let px = x as f32 + 0.5 - half;
+            let py = y as f32 + 0.5 - half;
+            let qx = (px.abs() - (half - corner_radius)).max(0.0);
+            let qy = (py.abs() - (half - corner_radius)).max(0.0);
+            let signed_distance = (qx * qx + qy * qy).sqrt() - corner_radius;
+            let alpha = (0.5 - signed_distance).clamp(0.0, 1.0);
+            let turn = px.atan2(-py).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
+            let position = turn * 4.0;
+            let index = position.floor().min(3.0) as usize;
+            let fraction = position - position.floor();
+            let color = [0, 1, 2].map(|channel| {
+                let from = stops[index][channel] as f32;
+                let to = stops[index + 1][channel] as f32;
+                (from + (to - from) * fraction).round() as u8
+            });
+            pixels.push(Color32::from_rgba_unmultiplied(
+                color[0],
+                color[1],
+                color[2],
+                (alpha * 255.0).round() as u8,
+            ));
+        }
+    }
+    egui::ColorImage::new([size, size], pixels)
 }
 
 fn is_highlighted(current: &[String], ids: &[String]) -> bool {
@@ -2168,18 +2401,225 @@ fn is_highlighted(current: &[String], ids: &[String]) -> bool {
     !ids.is_empty() && current == ids
 }
 
-fn part_row(ui: &mut egui::Ui, label: &str, count: usize, highlighted: bool) -> egui::Response {
-    ui.add_sized(
-        [ui.available_width(), 24.0],
-        egui::Button::new(egui::RichText::new(format!("{label}   ×{count}")).color(
+fn tracked_galley(
+    painter: &egui::Painter,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    spacing: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut format = egui::TextFormat::simple(font, color);
+    format.extra_letter_spacing = spacing;
+    painter.layout_job(egui::text::LayoutJob::single_section(
+        text.to_owned(),
+        format,
+    ))
+}
+
+fn parts_header(
+    ui: &mut egui::Ui,
+    label: &str,
+    collapsed: bool,
+    height: f32,
+    padding: f32,
+) -> (egui::Rect, egui::Response) {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::click(),
+    );
+    let painter = ui.painter();
+    let label = label.to_uppercase();
+    let galley = tracked_galley(
+        painter,
+        &label,
+        egui::FontId::new(10.0, egui::FontFamily::Proportional),
+        LABEL,
+        0.5,
+    );
+    painter.galley(
+        egui::pos2(
+            rect.left() + padding,
+            rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        LABEL,
+    );
+    painter.text(
+        egui::pos2(rect.right() - padding, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        if collapsed { "▸" } else { "▾" },
+        egui::FontId::new(10.0, egui::FontFamily::Proportional),
+        MUTED,
+    );
+    (rect, response)
+}
+
+fn parts_heading(ui: &mut egui::Ui, label: &str) {
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(label)
+                .family(semibold_family())
+                .size(12.0)
+                .line_height(Some(16.0))
+                .color(TEXT),
+        )
+        .selectable(false),
+    );
+    ui.add_space(6.0);
+}
+
+fn row_background(ui: &egui::Ui, rect: egui::Rect, highlighted: bool, hovered: bool) {
+    if highlighted || hovered {
+        ui.painter().rect_filled(
+            rect,
+            4.0,
             if highlighted {
-                Color32::from_rgb(252, 211, 77)
+                Color32::from_rgba_unmultiplied(245, 158, 11, 38)
             } else {
-                Color32::from_gray(210)
+                GRAY_800
             },
-        ))
-        .fill(Color32::TRANSPARENT),
-    )
+        );
+    }
+}
+
+fn tube_group_row(
+    ui: &mut egui::Ui,
+    length: i64,
+    count: usize,
+    highlighted: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 22.65625),
+        egui::Sense::click(),
+    );
+    row_background(ui, rect, highlighted, response.hovered());
+    let color = if highlighted {
+        Color32::from_rgb(252, 211, 77)
+    } else {
+        TEXT
+    };
+    ui.painter().text(
+        egui::pos2(rect.left() + 4.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        format!("{length}cm"),
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        color,
+    );
+    let count_text = count.to_string();
+    let count_font = egui::FontId::new(11.0, egui::FontFamily::Proportional);
+    let count_color = Color32::from_rgb(115, 212, 255);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(count_text, count_font, count_color);
+    let pill = egui::vec2(galley.size().x + 12.0, galley.size().y + 4.0);
+    let pill_rect = egui::Rect::from_min_size(
+        egui::pos2(rect.right() - 4.0 - pill.x, rect.center().y - pill.y * 0.5),
+        pill,
+    );
+    ui.painter()
+        .rect_filled(pill_rect, 4.0, Color32::from_rgb(14, 39, 60));
+    ui.painter().galley(
+        egui::pos2(
+            pill_rect.left() + 6.0,
+            pill_rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        count_color,
+    );
+    response
+}
+
+fn parts_color_row(
+    ui: &mut egui::Ui,
+    color: Color32,
+    label: &str,
+    count: usize,
+    highlighted: bool,
+    square: bool,
+) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::click());
+    row_background(ui, rect, highlighted, response.hovered());
+    let dot = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 16.0, rect.center().y),
+        egui::vec2(8.0, 8.0),
+    );
+    if square {
+        ui.painter().rect_filled(dot, 4.0, color);
+    } else {
+        ui.painter().circle_filled(dot.center(), 4.0, color);
+    }
+    ui.painter().text(
+        egui::pos2(rect.left() + 26.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        MUTED,
+    );
+    ui.painter().text(
+        egui::pos2(rect.right(), rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        format!("×{count}"),
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        LABEL,
+    );
+    response
+}
+
+fn panel_group_row(ui: &mut egui::Ui, label: &str, highlighted: bool) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::click());
+    row_background(ui, rect, highlighted, response.hovered());
+    ui.painter().text(
+        egui::pos2(rect.left() + 4.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        if highlighted {
+            Color32::from_rgb(252, 211, 77)
+        } else {
+            TEXT
+        },
+    );
+    response
+}
+
+fn corner_part_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    count: usize,
+    highlighted: bool,
+) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::click());
+    row_background(ui, rect, highlighted, response.hovered());
+    let color = if highlighted {
+        Color32::from_rgb(252, 211, 77)
+    } else {
+        TEXT
+    };
+    ui.painter().text(
+        egui::pos2(rect.left() + 18.0, rect.center().y),
+        egui::Align2::CENTER_CENTER,
+        "⤹",
+        egui::FontId::new(16.0, egui::FontFamily::Proportional),
+        Color32::WHITE,
+    );
+    ui.painter().text(
+        egui::pos2(rect.left() + 44.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        color,
+    );
+    ui.painter().text(
+        egui::pos2(rect.right(), rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        format!("×{count}"),
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        LABEL,
+    );
+    response
 }
 
 fn connector_part_row(
@@ -2190,78 +2630,274 @@ fn connector_part_row(
     directions: &[[i32; 3]],
 ) -> egui::Response {
     let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click());
-    if highlighted || response.hovered() {
-        ui.painter().rect_filled(
-            rect,
-            3.0,
-            if highlighted {
-                Color32::from_rgba_unmultiplied(245, 158, 11, 38)
-            } else {
-                Color32::from_rgb(31, 41, 55)
-            },
-        );
-    }
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.0), egui::Sense::click());
+    row_background(ui, rect, highlighted, response.hovered());
     let painter = ui.painter();
     let center = egui::pos2(rect.left() + 18.0, rect.center().y);
-    let length = 5.0;
+    let length = 11.0;
+    let stroke_color = Color32::from_rgb(156, 163, 175);
     for direction in directions {
         let x = (direction[0] - direction[2]) as f32 * 0.866 * length;
         let y = ((direction[0] + direction[2]) as f32 * 0.5 - direction[1] as f32) * length;
-        painter.line_segment(
-            [center, center + egui::vec2(x, y)],
-            Stroke::new(2.0, Color32::from_rgb(156, 163, 175)),
-        );
+        let end = center + egui::vec2(x, y);
+        painter.line_segment([center, end], Stroke::new(2.0, stroke_color));
+        painter.circle_filled(end, 1.0, stroke_color);
     }
-    painter.circle_filled(center, 3.2, Color32::from_rgb(107, 114, 128));
+    painter.circle_filled(center, 3.5, Color32::from_rgb(107, 114, 128));
     let color = if highlighted {
         Color32::from_rgb(252, 211, 77)
     } else {
-        Color32::from_gray(209)
+        TEXT
     };
     painter.text(
-        egui::pos2(rect.left() + 38.0, rect.center().y),
+        egui::pos2(rect.left() + 44.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
-        egui::FontId::proportional(11.0),
+        egui::FontId::proportional(12.0),
         color,
     );
     painter.text(
-        egui::pos2(rect.right() - 2.0, rect.center().y),
+        egui::pos2(rect.right(), rect.center().y),
         egui::Align2::RIGHT_CENTER,
         format!("×{count}"),
-        egui::FontId::proportional(10.0),
-        Color32::from_gray(115),
+        egui::FontId::proportional(12.0),
+        LABEL,
     );
     response
 }
 
 fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.add_space(10.0);
-    ui.label(
+    section_with_gap(ui, 12.0, title, add);
+}
+
+fn section_with_gap(ui: &mut egui::Ui, gap: f32, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(gap);
+    let label = ui.label(
         egui::RichText::new(title.to_uppercase())
-            .color(Color32::from_rgb(107, 114, 128))
-            .size(11.0)
-            .strong(),
+            .color(LABEL)
+            .size(10.0)
+            .line_height(Some(15.0))
+            .extra_letter_spacing(0.5),
     );
+    crate::acceptance::record(&format!("layout:section:{title}"), label.rect);
+    ui.add_space(2.0);
     add(ui);
 }
 
 fn panel_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(BG)
-        .inner_margin(egui::Margin::symmetric(16, 14))
+        .inner_margin(egui::Margin::same(16))
 }
 
-fn file_button(ui: &mut egui::Ui, label: &str, fill: Color32) -> egui::Response {
-    ui.add_sized(
-        [ui.available_width(), 30.0],
-        egui::Button::new(egui::RichText::new(label).color(Color32::WHITE)).fill(fill),
+#[derive(Clone, Copy)]
+struct FlatButtonOptions {
+    radius: u8,
+    align_left: bool,
+    enabled: bool,
+}
+
+const CENTER_BUTTON: FlatButtonOptions = FlatButtonOptions {
+    radius: 4,
+    align_left: false,
+    enabled: true,
+};
+
+const LEFT_BUTTON: FlatButtonOptions = FlatButtonOptions {
+    radius: 4,
+    align_left: true,
+    enabled: true,
+};
+
+fn flat_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    width: f32,
+    height: f32,
+    fill: Color32,
+    foreground: Color32,
+    options: FlatButtonOptions,
+) -> egui::Response {
+    let FlatButtonOptions {
+        radius,
+        align_left,
+        enabled,
+    } = options;
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), sense);
+    let alpha = if enabled { 1.0 } else { 0.35 };
+    let background = if enabled && response.hovered() && fill == GRAY_800 {
+        GRAY_700
+    } else if !enabled {
+        opacity_blend(fill, BG, 90)
+    } else {
+        blend(fill, BG, alpha)
+    };
+    let text_color = if enabled {
+        foreground
+    } else {
+        opacity_blend(foreground, BG, 90)
+    };
+    let paint_rect = if ui.ctx().content_rect().width() < 768.0 {
+        rect.translate(egui::vec2(0.0, -0.5))
+    } else {
+        rect
+    };
+    ui.painter()
+        .rect_filled(paint_rect, f32::from(radius), background);
+    let narrow = ui.ctx().content_rect().width() < 768.0;
+    let text_y = rect.center().y - if narrow { 0.5 } else { 0.0 };
+    let (position, align) = if align_left {
+        (
+            egui::pos2(rect.left() + 12.0, text_y),
+            egui::Align2::LEFT_CENTER,
+        )
+    } else {
+        (
+            egui::pos2(rect.center().x, text_y),
+            egui::Align2::CENTER_CENTER,
+        )
+    };
+    ui.painter().text(
+        position,
+        align,
+        label,
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+        text_color,
+    );
+    response
+}
+
+fn blend(foreground: Color32, background: Color32, alpha: f32) -> Color32 {
+    let mix = |a: u8, b: u8| (f32::from(a) * alpha + f32::from(b) * (1.0 - alpha)).round() as u8;
+    Color32::from_rgb(
+        mix(foreground.r(), background.r()),
+        mix(foreground.g(), background.g()),
+        mix(foreground.b(), background.b()),
     )
 }
 
-fn observed_file_button(ui: &mut egui::Ui, key: &str, label: &str, fill: Color32) -> bool {
-    let response = file_button(ui, label, fill);
+fn opacity_blend(foreground: Color32, background: Color32, alpha: u8) -> Color32 {
+    let mix = |a: u8, b: u8| {
+        ((u16::from(a) * u16::from(alpha) + u16::from(b) * u16::from(255 - alpha)) / 255) as u8
+    };
+    Color32::from_rgb(
+        mix(foreground.r(), background.r()),
+        mix(foreground.g(), background.g()),
+        mix(foreground.b(), background.b()),
+    )
+}
+
+fn draw_mobile_scrollbar(
+    ctx: &egui::Context,
+    panel_rect: egui::Rect,
+    offset: f32,
+    content_height: f32,
+    viewport_height: f32,
+) {
+    if content_height <= viewport_height + 0.5 {
+        return;
+    }
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("quadro-mobile-scrollbar"),
+    ));
+    let top = panel_rect.top().floor();
+    let bottom = panel_rect.bottom().floor() - 1.0;
+    painter.rect_filled(
+        egui::Rect::from_min_max(
+            egui::pos2(panel_rect.left(), top),
+            egui::pos2(panel_rect.right(), top + 1.0),
+        ),
+        0.0,
+        GRAY_800,
+    );
+    painter.rect_filled(
+        egui::Rect::from_min_max(
+            egui::pos2(panel_rect.left(), bottom),
+            egui::pos2(panel_rect.right(), bottom + 1.0),
+        ),
+        0.0,
+        GRAY_800,
+    );
+
+    let track = egui::Rect::from_min_max(
+        egui::pos2(panel_rect.right() - 15.0, top + 1.0),
+        egui::pos2(panel_rect.right(), bottom),
+    );
+    painter.rect_filled(track, 0.0, Color32::from_rgb(252, 252, 252));
+    let gray = Color32::from_rgb(139, 139, 139);
+    let center_x = track.center().x - 0.5;
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            egui::pos2(center_x - 1.5, track.top() + 6.0),
+            egui::pos2(center_x + 1.5, track.top() + 6.0),
+            egui::pos2(center_x + 3.5, track.top() + 12.0),
+            egui::pos2(center_x - 3.5, track.top() + 12.0),
+        ],
+        gray,
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            egui::pos2(center_x - 3.5, track.bottom() - 10.5),
+            egui::pos2(center_x + 3.5, track.bottom() - 10.5),
+            egui::pos2(center_x + 1.5, track.bottom() - 4.5),
+            egui::pos2(center_x - 1.5, track.bottom() - 4.5),
+        ],
+        gray,
+        Stroke::NONE,
+    ));
+
+    let usable_top = track.top() + 18.0;
+    let usable_bottom = track.bottom() - 18.0;
+    let usable_height = (usable_bottom - usable_top).max(1.0);
+    let client_height = viewport_height + 32.0;
+    let scroll_height = content_height + 32.0;
+    let thumb_height =
+        (usable_height * client_height / scroll_height + 1.0).clamp(24.0, usable_height);
+    let max_offset = (content_height - viewport_height).max(1.0);
+    let thumb_top =
+        usable_top + (usable_height - thumb_height) * (offset / max_offset).clamp(0.0, 1.0);
+    painter.rect_filled(
+        egui::Rect::from_min_size(
+            egui::pos2(center_x - 4.5, thumb_top),
+            egui::vec2(9.0, thumb_height),
+        ),
+        4.5,
+        gray,
+    );
+}
+
+fn file_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    fill: Color32,
+    foreground: Color32,
+) -> egui::Response {
+    flat_button(
+        ui,
+        label,
+        ui.available_width(),
+        28.0,
+        fill,
+        foreground,
+        LEFT_BUTTON,
+    )
+}
+
+fn observed_file_button(
+    ui: &mut egui::Ui,
+    key: &str,
+    label: &str,
+    fill: Color32,
+    foreground: Color32,
+) -> bool {
+    let response = file_button(ui, label, fill, foreground);
     crate::acceptance::record(key, response.rect);
     response.clicked()
 }
@@ -2274,25 +2910,116 @@ fn configure_style(ctx: &egui::Context) {
     style.visuals.extreme_bg_color = Color32::from_gray(12);
     style.visuals.selection.bg_fill = ACCENT;
     style.visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+    style.spacing.scroll.fade.strength = 0.0;
+    style.text_styles.insert(
+        egui::TextStyle::Body,
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Button,
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Small,
+        egui::FontId::new(10.0, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Heading,
+        egui::FontId::new(16.0, bold_family()),
+    );
+    style.visuals.widgets.inactive.weak_bg_fill = GRAY_800;
+    style.visuals.widgets.inactive.bg_fill = GRAY_800;
+    style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+    style.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+    style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(4);
+    style.visuals.widgets.hovered.weak_bg_fill = GRAY_700;
+    style.visuals.widgets.hovered.bg_fill = GRAY_700;
+    style.visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    style.visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+    style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(4);
+    style.visuals.widgets.active.weak_bg_fill = GRAY_700;
+    style.visuals.widgets.active.bg_fill = GRAY_700;
+    style.visuals.widgets.active.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    style.visuals.widgets.active.bg_stroke = Stroke::NONE;
+    style.visuals.widgets.active.corner_radius = egui::CornerRadius::same(4);
     style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-    style.spacing.button_padding = egui::vec2(10.0, 7.0);
+    style.spacing.button_padding = egui::vec2(8.0, 4.0);
     style.spacing.scroll.bar_width = 6.0;
     ctx.set_global_style(style);
+    ctx.all_styles_mut(|style| style.spacing.scroll.fade.strength = 0.0);
 }
 
 fn install_cjk_font(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
+    let mut fallback = fonts
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    let regular = "Quadro Selawik Regular".to_owned();
+    let semibold = "Quadro Selawik Semibold".to_owned();
+    let bold = "Quadro Selawik Bold".to_owned();
     let cjk = "Quadro CJK".to_owned();
+    fonts.font_data.insert(
+        regular.clone(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/Selawik-Regular.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        semibold.clone(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/Selawik-Semibold.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        bold.clone(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/Selawik-Bold.ttf"
+        ))),
+    );
     fonts.font_data.insert(
         cjk.clone(),
         std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
             "../assets/NotoSansCJKsc-Editor.otf"
         ))),
     );
-    fonts
+    let proportional = fonts
         .families
         .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .insert(0, cjk.clone());
+        .or_default();
+    proportional.clear();
+    proportional.extend([regular.clone(), cjk.clone()]);
+    proportional.append(&mut fallback);
+    fonts.families.insert(
+        egui::FontFamily::Name(FONT_SEMIBOLD.into()),
+        vec![semibold.clone(), cjk.clone()]
+            .into_iter()
+            .chain(
+                fonts.families[&egui::FontFamily::Proportional]
+                    .iter()
+                    .cloned(),
+            )
+            .collect(),
+    );
+    fonts.families.insert(
+        egui::FontFamily::Name(FONT_BOLD.into()),
+        vec![bold, cjk]
+            .into_iter()
+            .chain(
+                fonts.families[&egui::FontFamily::Proportional]
+                    .iter()
+                    .cloned(),
+            )
+            .collect(),
+    );
     ctx.set_fonts(fonts);
+}
+
+fn semibold_family() -> egui::FontFamily {
+    egui::FontFamily::Name(FONT_SEMIBOLD.into())
+}
+
+fn bold_family() -> egui::FontFamily {
+    egui::FontFamily::Name(FONT_BOLD.into())
 }

@@ -19,6 +19,37 @@ const AXIS_COLORS: [Color32; 3] = [
     Color32::from_rgb(59, 130, 246),
 ];
 const ZOOM_STEP: f32 = 0.93;
+const MSAA_SAMPLES: u32 = 4;
+
+const PRESENT_WGSL: &str = r#"
+struct PresentOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn present_vertex(@builtin(vertex_index) index: u32) -> PresentOut {
+    var positions = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, -1.0),
+        vec2<f32>(3.0, -1.0),
+        vec2<f32>(-1.0, 3.0),
+    );
+    var uvs = array<vec2<f32>, 3>(
+        vec2<f32>(0.0, 1.0),
+        vec2<f32>(2.0, 1.0),
+        vec2<f32>(0.0, -1.0),
+    );
+    return PresentOut(vec4<f32>(positions[index], 0.0, 1.0), uvs[index]);
+}
+
+@group(0) @binding(0) var source_texture: texture_2d<f32>;
+@group(0) @binding(1) var source_sampler: sampler;
+
+@fragment
+fn present_fragment(input: PresentOut) -> @location(0) vec4<f32> {
+    return textureSample(source_texture, source_sampler, input.uv);
+}
+"#;
 
 #[derive(Clone)]
 pub enum ViewportAction {
@@ -57,6 +88,8 @@ pub struct ViewportInput<'a> {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct CameraUniform {
     matrix: [[f32; 4]; 4],
+    grid_origin: [f32; 4],
+    camera_pos: [f32; 4],
 }
 
 #[derive(Clone)]
@@ -454,6 +487,7 @@ impl Viewport {
                             panel_first,
                             slide_first,
                             bridge_first,
+                            camera_eye: self.camera.eye(),
                         },
                         self.revision,
                     )
@@ -462,8 +496,24 @@ impl Viewport {
             }
         }
 
+        let camera_eye = self.camera.eye();
         let drag_vertices = self.drag.as_ref().map(|drag| {
-            Arc::new(SceneMesh::from_design(&drag.preview, selected, highlighted, 0).vertices)
+            Arc::new(
+                SceneMesh::from_design_with(
+                    &drag.preview,
+                    SceneEmphasis {
+                        selected,
+                        highlighted,
+                        hovered: None,
+                        panel_first: None,
+                        slide_first: None,
+                        bridge_first: None,
+                        camera_eye,
+                    },
+                    0,
+                )
+                .vertices,
+            )
         });
         let (vertices, revision) = if let Some(vertices) = drag_vertices {
             self.paint_revision = self.paint_revision.wrapping_add(1);
@@ -472,10 +522,19 @@ impl Viewport {
             (Arc::clone(&self.vertices), self.paint_revision)
         };
         let matrix = self.camera.matrix(Vec2::new(rect.width(), rect.height()));
+        let eye = self.camera.eye();
+        let pixels_per_point = ui.ctx().pixels_per_point();
+        let viewport_pixels = [
+            (rect.width() * pixels_per_point).round().max(1.0) as u32,
+            (rect.height() * pixels_per_point).round().max(1.0) as u32,
+        ];
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(
             rect,
             Paint {
                 matrix,
+                grid_origin: [eye.x, 0.0, eye.z, 0.0],
+                camera_pos: [eye.x, eye.y, eye.z, 0.0],
+                viewport_pixels,
                 revision,
                 vertices,
             },
@@ -501,23 +560,13 @@ impl Viewport {
         paint_arrows(ui, rect, &arrow_views);
         paint_axes(ui, rect, self.camera);
 
-        let button_fill = Color32::from_rgb(55, 65, 81);
-        let zoom_plus = ui.put(
-            zoom_plus_rect,
-            egui::Button::new(egui::RichText::new("+").size(20.0))
-                .fill(button_fill)
-                .stroke(Stroke::NONE),
-        );
+        let button_fill = Color32::from_rgb(70, 79, 92);
+        let zoom_plus = zoom_button(ui, zoom_plus_rect, "+", "quadro-zoom-in");
         crate::acceptance::record("viewport:zoom-in", zoom_plus.rect);
         if zoom_plus.clicked() {
             self.zoom_in();
         }
-        let zoom_minus = ui.put(
-            zoom_minus_rect,
-            egui::Button::new(egui::RichText::new("−").size(20.0))
-                .fill(button_fill)
-                .stroke(Stroke::NONE),
-        );
+        let zoom_minus = zoom_button(ui, zoom_minus_rect, "−", "quadro-zoom-out");
         crate::acceptance::record("viewport:zoom-out", zoom_minus.rect);
         if zoom_minus.clicked() {
             self.zoom_out();
@@ -890,24 +939,56 @@ fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera) {
     let anchor = egui::pos2(viewport.left() + 60.0, viewport.bottom() - 60.0);
     let axes = [Vec3::X, Vec3::Y, Vec3::Z];
     let labels = ["X", "Y", "Z"];
-    for (index, axis) in axes.into_iter().enumerate() {
-        let direction = camera.axis_direction(axis);
-        let screen = egui::vec2(direction.x, direction.y);
-        let positive = anchor + screen * 18.0;
-        let negative = anchor - screen * 18.0;
+    let vectors = axes.map(|axis| {
+        let vector = camera.axis_direction(axis);
+        egui::vec2(vector.x, vector.y) * 40.0
+    });
+
+    for (index, vector) in vectors.into_iter().enumerate().rev() {
+        painter.line_segment(
+            [anchor, anchor + vector],
+            Stroke::new(2.8, AXIS_COLORS[index]),
+        );
+    }
+    for index in 0..3 {
+        let negative = anchor - vectors[index];
         let color = AXIS_COLORS[index];
-        painter.line_segment([anchor, positive], Stroke::new(2.2, color));
-        painter.circle_filled(positive, 7.0, color);
-        painter.circle_filled(negative, 4.0, color);
+        painter.circle_filled(
+            negative,
+            7.5,
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 191),
+        );
+    }
+    for (index, vector) in vectors.into_iter().enumerate() {
+        let positive = anchor + vector;
+        let color = AXIS_COLORS[index];
+        painter.circle_filled(positive, 10.0, color);
         painter.text(
-            positive,
+            positive + egui::vec2(0.0, 1.0),
             egui::Align2::CENTER_CENTER,
             labels[index],
-            egui::FontId::proportional(9.0),
+            egui::FontId::new(11.25, egui::FontFamily::Name("Quadro Bold".into())),
             Color32::WHITE,
         );
     }
-    painter.circle_filled(anchor, 3.0, Color32::from_gray(156));
+}
+
+fn zoom_button(ui: &egui::Ui, rect: Rect, label: &str, id: &str) -> egui::Response {
+    let response = ui.interact(rect, ui.scope_id().with(id), Sense::click());
+    let fill = if response.hovered() {
+        Color32::from_rgb(90, 97, 110)
+    } else {
+        Color32::from_rgb(70, 79, 92)
+    };
+    ui.painter().rect_filled(rect, 8.0, fill);
+    ui.painter().text(
+        rect.center() + egui::vec2(0.0, -2.5),
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::new(20.0, egui::FontFamily::Proportional),
+        Color32::WHITE,
+    );
+    response
 }
 
 fn tube_distance(ray: Ray, tube: &TubeView) -> Option<f32> {
@@ -1259,7 +1340,7 @@ pub fn init(state: &egui_wgpu::RenderState) {
         label: Some("quadro camera layout"),
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: false,
@@ -1274,7 +1355,7 @@ pub fn init(state: &egui_wgpu::RenderState) {
         immediate_size: 0,
     });
     let depth = wgpu::DepthStencilState {
-        format: wgpu::TextureFormat::Depth32Float,
+        format: wgpu::TextureFormat::Depth24Plus,
         depth_write_enabled: Some(true),
         depth_compare: Some(wgpu::CompareFunction::LessEqual),
         stencil: Default::default(),
@@ -1290,7 +1371,12 @@ pub fn init(state: &egui_wgpu::RenderState) {
             buffers: &[Some(wgpu::VertexBufferLayout {
                 array_stride: std::mem::size_of::<Vertex>() as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3],
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x3,
+                    1 => Float32x3,
+                    2 => Float32x3,
+                    3 => Float32x2
+                ],
             })],
         },
         fragment: Some(wgpu::FragmentState {
@@ -1304,7 +1390,10 @@ pub fn init(state: &egui_wgpu::RenderState) {
             ..Default::default()
         },
         depth_stencil: Some(depth.clone()),
-        multisample: Default::default(),
+        multisample: wgpu::MultisampleState {
+            count: MSAA_SAMPLES,
+            ..Default::default()
+        },
         multiview_mask: None,
         cache: None,
     });
@@ -1313,7 +1402,7 @@ pub fn init(state: &egui_wgpu::RenderState) {
         layout: Some(&pipeline_layout),
         vertex: wgpu::VertexState {
             module: &module,
-            entry_point: Some("vertex"),
+            entry_point: Some("grid_vertex"),
             compilation_options: Default::default(),
             buffers: &[Some(wgpu::VertexBufferLayout {
                 array_stride: std::mem::size_of::<Vertex>() as u64,
@@ -1323,21 +1412,92 @@ pub fn init(state: &egui_wgpu::RenderState) {
         },
         fragment: Some(wgpu::FragmentState {
             module: &module,
-            entry_point: Some("fragment"),
+            entry_point: Some("grid_fragment"),
             compilation_options: Default::default(),
-            targets: &[Some(state.target_format.into())],
+            targets: &[Some(wgpu::ColorTargetState {
+                format: state.target_format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
         }),
         primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::LineList,
+            topology: wgpu::PrimitiveTopology::TriangleList,
             ..Default::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {
             depth_write_enabled: Some(false),
-            ..depth
+            ..depth.clone()
+        }),
+        multisample: wgpu::MultisampleState {
+            count: MSAA_SAMPLES,
+            ..Default::default()
+        },
+        multiview_mask: None,
+        cache: None,
+    });
+    let present_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("quadro present shader"),
+        source: wgpu::ShaderSource::Wgsl(PRESENT_WGSL.into()),
+    });
+    let present_bind_group_layout =
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("quadro present layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+    let present_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("quadro present pipeline layout"),
+        bind_group_layouts: &[Some(&present_bind_group_layout)],
+        immediate_size: 0,
+    });
+    let present_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("quadro present pipeline"),
+        layout: Some(&present_pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &present_module,
+            entry_point: Some("present_vertex"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &present_module,
+            entry_point: Some("present_fragment"),
+            compilation_options: Default::default(),
+            targets: &[Some(state.target_format.into())],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: wgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: Default::default(),
+            bias: Default::default(),
         }),
         multisample: Default::default(),
         multiview_mask: None,
         cache: None,
+    });
+    let present_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("quadro present sampler"),
+        mag_filter: wgpu::FilterMode::Nearest,
+        min_filter: wgpu::FilterMode::Nearest,
+        ..Default::default()
     });
     let camera_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("quadro camera"),
@@ -1363,26 +1523,115 @@ pub fn init(state: &egui_wgpu::RenderState) {
     state.renderer.write().callback_resources.insert(Gpu {
         solid_pipeline,
         line_pipeline,
+        present_pipeline,
+        present_bind_group_layout,
+        present_sampler,
+        target_format: state.target_format,
         camera_buffer,
         camera_bind,
         grid: grid_buffer,
         grid_vertex_count: grid.len() as u32,
         scene: None,
+        offscreen: None,
     });
 }
 
 struct Gpu {
     solid_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
+    present_pipeline: wgpu::RenderPipeline,
+    present_bind_group_layout: wgpu::BindGroupLayout,
+    present_sampler: wgpu::Sampler,
+    target_format: wgpu::TextureFormat,
     camera_buffer: wgpu::Buffer,
     camera_bind: wgpu::BindGroup,
     grid: wgpu::Buffer,
     grid_vertex_count: u32,
     scene: Option<(u64, wgpu::Buffer)>,
+    offscreen: Option<MsaaTarget>,
+}
+
+struct MsaaTarget {
+    size: [u32; 2],
+    msaa_color_view: wgpu::TextureView,
+    resolve_color_view: wgpu::TextureView,
+    depth_view: wgpu::TextureView,
+    present_bind: wgpu::BindGroup,
+}
+
+fn create_msaa_target(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    format: wgpu::TextureFormat,
+    size: [u32; 2],
+) -> MsaaTarget {
+    let extent = wgpu::Extent3d {
+        width: size[0],
+        height: size[1],
+        depth_or_array_layers: 1,
+    };
+    let msaa_color = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("quadro msaa scene"),
+        size: extent,
+        mip_level_count: 1,
+        sample_count: MSAA_SAMPLES,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let resolve_color = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("quadro resolved scene"),
+        size: extent,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let depth = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("quadro msaa depth"),
+        size: extent,
+        mip_level_count: 1,
+        sample_count: MSAA_SAMPLES,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Depth24Plus,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let msaa_color_view = msaa_color.create_view(&Default::default());
+    let resolve_color_view = resolve_color.create_view(&Default::default());
+    let depth_view = depth.create_view(&Default::default());
+    let present_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("quadro present bind group"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&resolve_color_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    });
+    MsaaTarget {
+        size,
+        msaa_color_view,
+        resolve_color_view,
+        depth_view,
+        present_bind,
+    }
 }
 
 struct Paint {
     matrix: Mat4,
+    grid_origin: [f32; 4],
+    camera_pos: [f32; 4],
+    viewport_pixels: [u32; 2],
     revision: u64,
     vertices: Arc<Vec<Vertex>>,
 }
@@ -1393,7 +1642,7 @@ impl egui_wgpu::CallbackTrait for Paint {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         _: &egui_wgpu::ScreenDescriptor,
-        _: &mut wgpu::CommandEncoder,
+        encoder: &mut wgpu::CommandEncoder,
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
         if let Some(gpu) = resources.get_mut::<Gpu>() {
@@ -1402,6 +1651,8 @@ impl egui_wgpu::CallbackTrait for Paint {
                 0,
                 bytemuck::bytes_of(&CameraUniform {
                     matrix: self.matrix.to_cols_array_2d(),
+                    grid_origin: self.grid_origin,
+                    camera_pos: self.camera_pos,
                 }),
             );
             let needs_upload = gpu
@@ -1416,6 +1667,69 @@ impl egui_wgpu::CallbackTrait for Paint {
                 });
                 gpu.scene = Some((self.revision, buffer));
             }
+
+            if gpu
+                .offscreen
+                .as_ref()
+                .is_none_or(|target| target.size != self.viewport_pixels)
+            {
+                let target = create_msaa_target(
+                    device,
+                    &gpu.present_bind_group_layout,
+                    &gpu.present_sampler,
+                    gpu.target_format,
+                    self.viewport_pixels,
+                );
+                gpu.offscreen = Some(target);
+            }
+            let Some(target) = gpu.offscreen.as_ref() else {
+                return Vec::new();
+            };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("quadro msaa scene pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target.msaa_color_view,
+                    depth_slice: None,
+                    resolve_target: Some(&target.resolve_color_view),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 232.0 / 255.0,
+                            g: 232.0 / 255.0,
+                            b: 236.0 / 255.0,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &target.depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_viewport(
+                0.0,
+                0.0,
+                target.size[0] as f32,
+                target.size[1] as f32,
+                0.0,
+                1.0,
+            );
+            pass.set_bind_group(0, &gpu.camera_bind, &[]);
+            if let Some((_, scene)) = &gpu.scene {
+                pass.set_pipeline(&gpu.solid_pipeline);
+                pass.set_vertex_buffer(0, scene.slice(..));
+                pass.draw(0..self.vertices.len() as u32, 0..1);
+            }
+            pass.set_pipeline(&gpu.line_pipeline);
+            pass.set_vertex_buffer(0, gpu.grid.slice(..));
+            pass.draw(0..gpu.grid_vertex_count, 0..1);
         }
         Vec::new()
     }
@@ -1438,14 +1752,11 @@ impl egui_wgpu::CallbackTrait for Paint {
             0.0,
             1.0,
         );
-        pass.set_bind_group(0, &gpu.camera_bind, &[]);
-        pass.set_pipeline(&gpu.line_pipeline);
-        pass.set_vertex_buffer(0, gpu.grid.slice(..));
-        pass.draw(0..gpu.grid_vertex_count, 0..1);
-        if let Some((_, scene)) = &gpu.scene {
-            pass.set_pipeline(&gpu.solid_pipeline);
-            pass.set_vertex_buffer(0, scene.slice(..));
-            pass.draw(0..self.vertices.len() as u32, 0..1);
-        }
+        let Some(target) = &gpu.offscreen else {
+            return;
+        };
+        pass.set_pipeline(&gpu.present_pipeline);
+        pass.set_bind_group(0, &target.present_bind, &[]);
+        pass.draw(0..3, 0..1);
     }
 }

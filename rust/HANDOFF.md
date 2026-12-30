@@ -27,7 +27,9 @@
 
 - UI parity remains a separate browser regression suite because
   rust-anything does not compare React DOM/Three.js and egui/wgpu rendering.
-  Screenshot region budgets are regression guards, not pixel identity.
+  On the fixed Chromium baseline the six Rust/WASM scenarios currently measure
+  0.87%, 2.84%, 3.15%, 5.70%, 1.53% and 3.29% total mismatch. Screenshot
+  region budgets are regression guards, not pixel identity.
 - The Rust CLI keeps file operations; the live Vite preview remains legacy
   development tooling because the requested product has no local client or
   product-local server.

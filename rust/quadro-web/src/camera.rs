@@ -12,11 +12,12 @@ pub struct Camera {
 
 impl Default for Camera {
     fn default() -> Self {
+        let distance = (2.0_f32 * 2.0 + 1.5_f32 * 1.5 + 2.0_f32 * 2.0).sqrt();
         Self {
             target: Vec3::ZERO,
-            distance: 3.2,
+            distance,
             yaw: 45.0_f32.to_radians(),
-            pitch: 28.0_f32.to_radians(),
+            pitch: (1.5_f32 / distance).asin(),
         }
     }
 }
@@ -48,7 +49,7 @@ impl Camera {
             glam::Vec4::new(right.z, up.z, back.z, 0.0),
             glam::Vec4::new(-right.dot(eye), -up.dot(eye), -back.dot(eye), 1.0),
         );
-        let projection = glam::camera::rh::proj::directx::perspective(FOV_Y, aspect, 0.01, 100.0);
+        let projection = glam::camera::rh::proj::directx::perspective(FOV_Y, aspect, 0.1, 2000.0);
         projection * view
     }
 
@@ -81,13 +82,14 @@ impl Camera {
         self.target = target;
     }
 
-    /// Project a world-space axis onto the screen, independent of camera
-    /// translation. Used by the corner orientation gizmo.
+    /// Three.js GizmoHelper turns the main camera's inverse rotation into a
+    /// 40-pixel orthographic gizmo. Return the unscaled screen-space image of
+    /// one world-space axis for that transform.
     pub fn axis_direction(self, axis: Vec3) -> Vec2 {
         let forward = (self.target - self.eye()).normalize_or_zero();
         let right = forward.cross(Vec3::Y).normalize_or_zero();
         let up = right.cross(forward).normalize_or_zero();
-        Vec2::new(axis.dot(right), -axis.dot(up)).normalize_or_zero()
+        Vec2::new(axis.dot(right), -axis.dot(up))
     }
 
     pub fn ray(self, pointer: egui::Pos2, rect: egui::Rect) -> Ray {
@@ -139,6 +141,12 @@ pub struct Ray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_eye_matches_the_three_camera_position() {
+        let eye = Camera::default().eye();
+        assert!((eye - Vec3::new(2.0, 1.5, 2.0)).length() < 1e-6, "{eye:?}");
+    }
 
     #[test]
     fn target_projects_to_viewport_center() {

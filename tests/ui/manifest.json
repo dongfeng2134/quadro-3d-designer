@@ -31,16 +31,16 @@
       "fixture": "empty",
       "file": "desktop-empty.png",
       "threshold": 0.02,
-      "maxMismatchPercent": 36,
+      "maxMismatchPercent": 1.15,
       "regions": {
         "left": [0, 0, 224, 900],
         "center": [224, 0, 1216, 900],
         "right": [1216, 0, 1440, 900]
       },
       "regionMismatchMaximums": {
-        "left": 36,
-        "center": 39,
-        "right": 9
+        "left": 5.25,
+        "center": 0.3,
+        "right": 1.15
       },
       "expected": {
         "titleContains": "QUADRO",
@@ -62,14 +62,14 @@
       "fixture": "empty",
       "file": "mobile-empty.png",
       "threshold": 0.02,
-      "maxMismatchPercent": 52,
+      "maxMismatchPercent": 3.5,
       "regions": {
         "canvas": [0, 0, 390, 430],
         "controls": [0, 430, 390, 844]
       },
       "regionMismatchMaximums": {
-        "canvas": 58,
-        "controls": 43
+        "canvas": 0.75,
+        "controls": 6.25
       },
       "expected": {
         "titleContains": "QUADRO",
@@ -91,16 +91,16 @@
       "fixture": "a0128",
       "file": "desktop-a0128.png",
       "threshold": 0.02,
-      "maxMismatchPercent": 36,
+      "maxMismatchPercent": 3.85,
       "regions": {
         "left": [0, 0, 224, 900],
         "center": [224, 0, 1216, 900],
         "right": [1216, 0, 1440, 900]
       },
       "regionMismatchMaximums": {
-        "left": 36,
-        "center": 39,
-        "right": 9
+        "left": 5.25,
+        "center": 3.45,
+        "right": 4.25
       },
       "expected": {
         "titleContains": "QUADRO",
@@ -122,14 +122,14 @@
       "fixture": "a0128",
       "file": "mobile-a0128.png",
       "threshold": 0.02,
-      "maxMismatchPercent": 52,
+      "maxMismatchPercent": 6.85,
       "regions": {
         "canvas": [0, 0, 390, 430],
         "controls": [0, 430, 390, 844]
       },
       "regionMismatchMaximums": {
-        "canvas": 58,
-        "controls": 43
+        "canvas": 7.45,
+        "controls": 6.25
       },
       "expected": {
         "titleContains": "QUADRO",
@@ -151,16 +151,16 @@
       "fixture": "rich",
       "file": "desktop-rich.png",
       "threshold": 0.02,
-      "maxMismatchPercent": 36,
+      "maxMismatchPercent": 1.95,
       "regions": {
         "left": [0, 0, 224, 900],
         "center": [224, 0, 1216, 900],
         "right": [1216, 0, 1440, 900]
       },
       "regionMismatchMaximums": {
-        "left": 36,
-        "center": 39,
-        "right": 9
+        "left": 5.25,
+        "center": 0.85,
+        "right": 3.65
       },
       "expected": {
         "titleContains": "QUADRO",
@@ -182,14 +182,14 @@
       "fixture": "rich",
       "file": "mobile-rich.png",
       "threshold": 0.02,
-      "maxMismatchPercent": 52,
+      "maxMismatchPercent": 3.95,
       "regions": {
         "canvas": [0, 0, 390, 430],
         "controls": [0, 430, 390, 844]
       },
       "regionMismatchMaximums": {
-        "canvas": 58,
-        "controls": 43
+        "canvas": 1.9,
+        "controls": 6.25
       },
       "expected": {
         "titleContains": "QUADRO",

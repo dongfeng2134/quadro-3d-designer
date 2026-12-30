@@ -9,20 +9,27 @@ const SIDES: usize = 12;
 const CAP_LENGTH: f32 = 0.025;
 const PANEL_THICKNESS: f32 = 0.003;
 const PANEL_RADIUS: f32 = 0.025;
-const GRID_BACKGROUND: [f32; 3] = [0.91, 0.91, 0.925];
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Vertex {
     pub position: [f32; 3],
     pub color: [f32; 3],
+    pub normal: [f32; 3],
+    pub material: [f32; 2],
 }
 
 impl Vertex {
     fn new(position: Vec3, color: [f32; 3]) -> Self {
+        Self::with_normal(position, color, Vec3::Y)
+    }
+
+    fn with_normal(position: Vec3, color: [f32; 3], normal: Vec3) -> Self {
         Self {
             position: position.to_array(),
             color,
+            normal: normal.to_array(),
+            material: [0.3, 0.4],
         }
     }
 }
@@ -39,6 +46,7 @@ pub struct SceneEmphasis<'a> {
     pub panel_first: Option<&'a str>,
     pub slide_first: Option<&'a str>,
     pub bridge_first: Option<&'a str>,
+    pub camera_eye: Vec3,
 }
 
 impl SceneMesh {
@@ -57,6 +65,7 @@ impl SceneMesh {
                 panel_first: None,
                 slide_first: None,
                 bridge_first: None,
+                camera_eye: Vec3::new(2.0, 1.5, 2.0),
             },
             revision,
         )
@@ -74,6 +83,7 @@ impl SceneMesh {
             panel_first,
             slide_first,
             bridge_first,
+            camera_eye,
         } = emphasis;
         let mut vertices = Vec::new();
         let is_selected = |id: &str| selected.iter().any(|item| item == id);
@@ -89,6 +99,7 @@ impl SceneMesh {
             .collect::<HashMap<_, _>>();
 
         for tube in &design.tubes {
+            let start = vertices.len();
             if !tube.visible {
                 continue;
             }
@@ -100,14 +111,16 @@ impl SceneMesh {
             } else if is_hovered(&tube.id) {
                 color = mix_color(color, [1.0, 1.0, 1.0], 0.32);
             }
-            push_tube(&mut vertices, tube, color);
+            push_tube(&mut vertices, tube, color, camera_eye);
+            set_material(&mut vertices[start..], [0.3, 0.4]);
         }
 
         for connector in &design.connectors {
+            let sphere_start = vertices.len();
             if !connector.visible {
                 continue;
             }
-            let mut color = [0.12, 0.12, 0.12];
+            let mut color = [34.0 / 255.0; 3];
             if is_selected(&connector.id) {
                 color = [0.25, 0.72, 1.0];
             } else if is_highlighted(&connector.id) {
@@ -116,12 +129,25 @@ impl SceneMesh {
                 color = [0.35, 0.35, 0.35];
             }
             let center = qdf_point(connector.position);
-            push_sphere(&mut vertices, center, TUBE_RADIUS, color);
-            push_connector_caps(&mut vertices, connector.position, &design.tubes, color);
+            let segments = lod_segments(camera_eye, center);
+            push_sphere(&mut vertices, center, TUBE_RADIUS, color, segments);
+            // Three's city environment widens the source's roughness-0.3
+            // reflection; 0.46 matches the effective lobe without a PMREM.
+            set_material(&mut vertices[sphere_start..], [0.5, 0.46]);
+            let cap_start = vertices.len();
+            push_connector_caps(
+                &mut vertices,
+                connector.position,
+                &design.tubes,
+                color,
+                segments,
+            );
+            set_material(&mut vertices[cap_start..], [0.3, 0.4]);
         }
 
         for corner in &design.corners {
-            let mut color = [0.12, 0.12, 0.12];
+            let start = vertices.len();
+            let mut color = [34.0 / 255.0; 3];
             if is_selected(&corner.id) {
                 color = [0.25, 0.72, 1.0];
             } else if is_highlighted(&corner.id) {
@@ -129,16 +155,19 @@ impl SceneMesh {
             } else if is_hovered(&corner.id) {
                 color = [0.35, 0.35, 0.35];
             }
-            push_cylinder(
+            push_cylinder_segments(
                 &mut vertices,
                 qdf_point(corner.joint_pos),
                 qdf_point(corner.socket_pos),
                 TUBE_RADIUS,
                 color,
+                16,
             );
+            set_material(&mut vertices[start..], [0.4, 0.4]);
         }
 
         for panel in &design.panels {
+            let start = vertices.len();
             push_panel(
                 &mut vertices,
                 panel,
@@ -146,9 +175,18 @@ impl SceneMesh {
                 is_highlighted(&panel.id),
                 is_hovered(&panel.id),
             );
+            let material = match panel.material.as_deref().unwrap_or("solid") {
+                "glass" => [0.95, 0.02],
+                "mirror" => [1.0, 0.02],
+                "climb" => [0.05, 0.8],
+                "net" => [0.0, 0.9],
+                _ => [0.05, 0.7],
+            };
+            set_material(&mut vertices[start..], material);
         }
 
         for slide in &design.slides {
+            let start = vertices.len();
             push_slide(
                 &mut vertices,
                 slide,
@@ -157,9 +195,11 @@ impl SceneMesh {
                 is_highlighted(&slide.id),
                 is_hovered(&slide.id),
             );
+            set_material(&mut vertices[start..], [0.15, 0.35]);
         }
 
         for bridge in &design.bridges {
+            let start = vertices.len();
             push_bridge(
                 &mut vertices,
                 bridge,
@@ -168,6 +208,7 @@ impl SceneMesh {
                 is_highlighted(&bridge.id),
                 is_hovered(&bridge.id),
             );
+            set_material(&mut vertices[start..], [0.1, 0.8]);
         }
 
         Self { vertices }
@@ -249,12 +290,10 @@ fn mix_color(a: [f32; 3], b: [f32; 3], amount: f32) -> [f32; 3] {
     ]
 }
 
-fn scale_color(color: [f32; 3], amount: f32) -> [f32; 3] {
-    [
-        (color[0] * amount).clamp(0.0, 1.0),
-        (color[1] * amount).clamp(0.0, 1.0),
-        (color[2] * amount).clamp(0.0, 1.0),
-    ]
+fn set_material(vertices: &mut [Vertex], material: [f32; 2]) {
+    for vertex in vertices {
+        vertex.material = material;
+    }
 }
 
 fn state_color(
@@ -287,11 +326,25 @@ fn point_key(point: [f64; 3]) -> [i64; 3] {
     ]
 }
 
+fn lod_segments(camera_eye: Vec3, point: Vec3) -> usize {
+    let distance = camera_eye.distance(point);
+    if distance < 0.3 {
+        32
+    } else if distance < 1.0 {
+        24
+    } else if distance < 3.0 {
+        16
+    } else {
+        8
+    }
+}
+
 fn push_connector_caps(
     vertices: &mut Vec<Vertex>,
     connector: [f64; 3],
     tubes: &[TubeView],
     color: [f32; 3],
+    segments: usize,
 ) {
     let connector_key = point_key(connector);
     let center = qdf_point(connector);
@@ -304,12 +357,13 @@ fn push_connector_caps(
             } else {
                 (qdf_point(tube.far_point()) - qdf_point(tube.position)).normalize_or_zero()
             };
-            push_cylinder(
+            push_cylinder_segments(
                 vertices,
                 center,
                 center + direction * CAP_LENGTH,
                 TUBE_RADIUS,
                 color,
+                segments,
             );
         }
         if end_key == connector_key {
@@ -318,12 +372,13 @@ fn push_connector_caps(
             } else {
                 (qdf_point(tube.position) - qdf_point(tube.far_point())).normalize_or_zero()
             };
-            push_cylinder(
+            push_cylinder_segments(
                 vertices,
                 center,
                 center + direction * CAP_LENGTH,
                 TUBE_RADIUS,
                 color,
+                segments,
             );
         }
     }
@@ -415,6 +470,23 @@ fn push_plate(
     }
 }
 
+fn push_plate_edges(
+    vertices: &mut Vec<Vertex>,
+    frame: SurfaceFrame,
+    shape: &[Vec2],
+    depth: f32,
+    color: [f32; 3],
+) {
+    for index in 0..shape.len() {
+        let next = (index + 1) % shape.len();
+        let back_a = frame.point(shape[index].x, shape[index].y, 0.0);
+        let back_b = frame.point(shape[next].x, shape[next].y, 0.0);
+        let front_a = frame.point(shape[index].x, shape[index].y, depth);
+        let front_b = frame.point(shape[next].x, shape[next].y, depth);
+        push_quad_both(vertices, back_a, back_b, front_b, front_a, color);
+    }
+}
+
 fn panel_surface_color(
     panel: &PanelView,
     selected: bool,
@@ -462,7 +534,6 @@ fn push_panel(
     let center = Vec2::new(width * 0.5, height * 0.5);
     let material = panel.material.as_deref().unwrap_or("solid");
     let front_color = panel_surface_color(panel, selected, highlighted, hovered);
-    let edge_color = scale_color(front_color, 0.78);
 
     match material {
         "net" => {
@@ -477,8 +548,8 @@ fn push_panel(
                 PANEL_THICKNESS * 2.0,
                 PlateColors {
                     front: front_color,
-                    back: scale_color(front_color, 0.78),
-                    edge: edge_color,
+                    back: front_color,
+                    edge: front_color,
                 },
             );
             push_climb_grips(
@@ -490,18 +561,6 @@ fn push_panel(
             );
         }
         "rainbow" => {
-            push_plate(
-                vertices,
-                frame,
-                &shape,
-                center,
-                PANEL_THICKNESS,
-                PlateColors {
-                    front: front_color,
-                    back: scale_color(front_color, 0.86),
-                    edge: edge_color,
-                },
-            );
             push_rainbow_stripes(
                 vertices,
                 frame,
@@ -509,6 +568,13 @@ fn push_panel(
                 height,
                 panel.rainbow_vertical.unwrap_or(false),
                 [selected, highlighted, hovered],
+            );
+            push_plate_edges(
+                vertices,
+                frame,
+                &shape,
+                PANEL_THICKNESS,
+                [0.220, 0.631, 0.412],
             );
         }
         "trampoline" => {
@@ -535,8 +601,8 @@ fn push_panel(
                 PANEL_THICKNESS,
                 PlateColors {
                     front: front_color,
-                    back: scale_color(front_color, 0.78),
-                    edge: edge_color,
+                    back: front_color,
+                    edge: front_color,
                 },
             );
         }
@@ -561,7 +627,7 @@ fn push_net_panel(vertices: &mut Vec<Vertex>, frame: SurfaceFrame, width: f32, h
                 frame.point(width * t, y + wobble, -sag)
             })
             .collect::<Vec<_>>();
-        push_curve_tube(vertices, &points, 0.0015, color);
+        push_curve_tube(vertices, &points, 0.0015, color, 4);
         y += spacing;
     }
     let mut x = spacing;
@@ -575,7 +641,7 @@ fn push_net_panel(vertices: &mut Vec<Vertex>, frame: SurfaceFrame, width: f32, h
                 frame.point(x + wobble, height * t, -sag)
             })
             .collect::<Vec<_>>();
-        push_curve_tube(vertices, &points, 0.0015, color);
+        push_curve_tube(vertices, &points, 0.0015, color, 4);
         x += spacing;
     }
 }
@@ -617,7 +683,7 @@ fn push_climb_grips(
             + (y_slots[index] as f32 + seeded(seed, index as f32 * 3.0 + 1.0)) / count as f32
                 * inner_height;
         let position = frame.point(x, y, z);
-        push_sphere(vertices, position, 0.019, colors[index % colors.len()]);
+        push_sphere(vertices, position, 0.019, colors[index % colors.len()], 8);
     }
 }
 
@@ -638,15 +704,9 @@ fn push_rainbow_stripes(
         [0.192, 0.510, 0.808],
         [0.502, 0.353, 0.835],
     ];
-    let margin = PANEL_RADIUS.min(width * 0.45).min(height * 0.45);
-    let front = PANEL_THICKNESS + 0.0006;
-    let back = -0.0006;
-    for slot in 0..12 {
-        if slot % 2 == 1 {
-            continue;
-        }
-        let base = palette[(slot / 2) % palette.len()];
-        let color = if selected {
+    let palette_color = |index: usize| {
+        let base = palette[index];
+        if selected {
             [1.0, 1.0, 1.0]
         } else if highlighted {
             [0.96, 0.62, 0.04]
@@ -654,15 +714,43 @@ fn push_rainbow_stripes(
             mix_color(base, [1.0, 1.0, 1.0], 0.32)
         } else {
             base
-        };
-        let start = slot as f32 / 12.0;
-        let end = (slot + 1) as f32 / 12.0;
+        }
+    };
+    // CanvasTexture repeats twice around center=(0.5, 0.5), which applies
+    // v' = 2 * uv.y - 0.5 on top of ExtrudeGeometry's metre UVs. Each canvas
+    // colour band occupies half of its 1/6-cycle slot; flipY reverses it.
+    let bands: [(f32, f32, [f32; 3]); 6] = [
+        (11.0 / 12.0, 1.0, palette_color(0)),
+        (3.0 / 4.0, 5.0 / 6.0, palette_color(1)),
+        (7.0 / 12.0, 2.0 / 3.0, palette_color(2)),
+        (5.0 / 12.0, 1.0 / 2.0, palette_color(3)),
+        (1.0 / 4.0, 1.0 / 3.0, palette_color(4)),
+        (1.0 / 12.0, 1.0 / 6.0, palette_color(5)),
+    ];
+    for (texture_start, texture_end, color) in bands {
+        let (mut start_v, mut end_v) = (texture_start, texture_end);
+        if start_v >= 0.5 {
+            start_v -= 1.0;
+            end_v -= 1.0;
+        }
+        let start = (start_v + 0.5) * 0.5;
+        let end = (end_v + 0.5) * 0.5;
         let (x0, x1, y0, y1) = if vertical {
-            (width * start, width * end, margin, height - margin)
+            let start = start.min(width);
+            let end = end.min(width);
+            if start >= width {
+                continue;
+            }
+            (start, end, 0.0, height)
         } else {
-            (margin, width - margin, height * start, height * end)
+            let start = start.min(height);
+            let end = end.min(height);
+            if start >= height {
+                continue;
+            }
+            (0.0, width, start, end)
         };
-        for plane in [front, back] {
+        for plane in [PANEL_THICKNESS, 0.0] {
             let a = frame.point(x0, y0, plane);
             let b = frame.point(x1, y0, plane);
             let c = frame.point(x1, y1, plane);
@@ -698,8 +786,8 @@ fn push_trampoline_panel(
         0.002,
         PlateColors {
             front: color,
-            back: scale_color(color, 0.75),
-            edge: scale_color(color, 0.6),
+            back: color,
+            edge: color,
         },
     );
 
@@ -808,7 +896,6 @@ fn push_slide(
 
     let base = rgb(&slide.color);
     let color = state_color(base, selected, highlighted, hovered, [1.0, 1.0, 1.0]);
-    let wall_color = scale_color(color, 0.84);
     let bed_thickness = 0.004;
     let wall_height = 0.1;
     let wall_thickness = 0.003;
@@ -830,30 +917,38 @@ fn push_slide(
         let a_right = a + width_dir * half_width;
         let b_left = b - width_dir * half_width;
         let b_right = b + width_dir * half_width;
-        push_quad_both(vertices, a_left, a_right, b_right, b_left, color);
-        push_quad_both(
+        let down_a = -normal_a * bed_thickness;
+        let down_b = -normal_b * bed_thickness;
+        let inner_a = -normal_a;
+        let inner_b = -normal_b;
+        push_quad_normals_both(
             vertices,
-            a_left - normal_a * bed_thickness,
-            b_left - normal_b * bed_thickness,
-            b_right - normal_b * bed_thickness,
-            a_right - normal_a * bed_thickness,
-            scale_color(color, 0.72),
+            [a_left, a_right, b_right, b_left],
+            [inner_a, inner_a, inner_b, inner_b],
+            color,
         );
-        push_quad_both(
+        push_quad_normals_both(
             vertices,
-            a_left - normal_a * bed_thickness,
-            b_left - normal_b * bed_thickness,
-            b_left,
-            a_left,
-            wall_color,
+            [
+                a_left + down_a,
+                b_left + down_b,
+                b_right + down_b,
+                a_right + down_a,
+            ],
+            [normal_a, normal_b, normal_b, normal_a],
+            color,
         );
-        push_quad_both(
+        push_quad_normals_both(
             vertices,
-            a_right - normal_a * bed_thickness,
-            a_right,
-            b_right,
-            b_right - normal_b * bed_thickness,
-            wall_color,
+            [a_left + down_a, b_left + down_b, b_left, a_left],
+            [-width_dir; 4],
+            color,
+        );
+        push_quad_normals_both(
+            vertices,
+            [a_right + down_a, a_right, b_right, b_right + down_b],
+            [width_dir; 4],
+            color,
         );
     }
 
@@ -874,7 +969,7 @@ fn push_slide(
                 top(base0, height0),
                 top(base1, height1),
                 base1,
-                wall_color,
+                color,
             );
             push_quad_both(
                 vertices,
@@ -882,7 +977,7 @@ fn push_slide(
                 outer1,
                 top(outer1, height1),
                 top(outer0, height0),
-                scale_color(color, 0.68),
+                color,
             );
             push_quad_both(
                 vertices,
@@ -890,7 +985,7 @@ fn push_slide(
                 top(outer0, height0),
                 top(outer1, height1),
                 top(base1, height1),
-                scale_color(color, 0.94),
+                color,
             );
         }
 
@@ -907,7 +1002,7 @@ fn push_slide(
                 })
             })
             .collect::<Vec<_>>();
-        push_curve_tube(vertices, &rail_points, rail_radius, color);
+        push_curve_tube(vertices, &rail_points, rail_radius, color, 8);
     }
 }
 
@@ -986,7 +1081,7 @@ fn push_bridge(
                 point
             })
             .collect::<Vec<_>>();
-        push_curve_tube(vertices, &points, 0.004, rope_color);
+        push_curve_tube(vertices, &points, 0.004, rope_color, 6);
     }
 }
 
@@ -1010,21 +1105,27 @@ fn push_box_basis(
     let p101 = corner(1.0, -1.0, 1.0);
     let p111 = corner(1.0, 1.0, 1.0);
     let p011 = corner(-1.0, 1.0, 1.0);
-    for (a, b, c, d, shade) in [
-        (p001, p101, p111, p011, 1.0),
-        (p100, p000, p010, p110, 0.78),
-        (p101, p100, p110, p111, 0.9),
-        (p010, p000, p001, p011, 0.68),
-        (p110, p010, p011, p111, 1.04),
-        (p000, p100, p101, p001, 0.72),
+    for (a, b, c, d) in [
+        (p001, p101, p111, p011),
+        (p100, p000, p010, p110),
+        (p101, p100, p110, p111),
+        (p010, p000, p001, p011),
+        (p110, p010, p011, p111),
+        (p000, p100, p101, p001),
     ] {
-        push_quad_both(vertices, a, b, c, d, scale_color(color, shade));
+        push_quad_both(vertices, a, b, c, d, color);
     }
 }
 
-fn push_curve_tube(vertices: &mut Vec<Vertex>, points: &[Vec3], radius: f32, color: [f32; 3]) {
+fn push_curve_tube(
+    vertices: &mut Vec<Vertex>,
+    points: &[Vec3],
+    radius: f32,
+    color: [f32; 3],
+    segments: usize,
+) {
     for segment in points.windows(2) {
-        push_cylinder(vertices, segment[0], segment[1], radius, color);
+        push_cylinder_segments(vertices, segment[0], segment[1], radius, color, segments);
     }
 }
 
@@ -1036,7 +1137,7 @@ fn qdf_point(point: [f64; 3]) -> Vec3 {
     )
 }
 
-fn push_tube(vertices: &mut Vec<Vertex>, tube: &TubeView, color: [f32; 3]) {
+fn push_tube(vertices: &mut Vec<Vertex>, tube: &TubeView, color: [f32; 3], camera_eye: Vec3) {
     if tube.curved.unwrap_or(false)
         && let Some(curve_end) = tube.curve_end
     {
@@ -1047,6 +1148,7 @@ fn push_tube(vertices: &mut Vec<Vertex>, tube: &TubeView, color: [f32; 3]) {
             curve_end,
             tube.length,
             color,
+            camera_eye,
         );
         return;
     }
@@ -1059,12 +1161,14 @@ fn push_tube(vertices: &mut Vec<Vertex>, tube: &TubeView, color: [f32; 3]) {
     }
     let direction = along / length;
     let trim = CAP_LENGTH.min(length * 0.25);
-    push_cylinder(
+    let segments = lod_segments(camera_eye, (start + end) * 0.5);
+    push_cylinder_segments(
         vertices,
         start + direction * trim,
         end - direction * trim,
         TUBE_RADIUS,
         color,
+        segments,
     );
 }
 
@@ -1088,6 +1192,7 @@ fn push_curved_tube(
     curve_end: [f64; 3],
     length: f64,
     color: [f32; 3],
+    camera_eye: Vec3,
 ) {
     let magnitude =
         (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2])
@@ -1111,6 +1216,7 @@ fn push_curved_tube(
     }
     let center = qdf_point(position) + end_dir * radius;
     let steps = 24;
+    let segments = lod_segments(camera_eye, Vec3::ZERO);
     let trim = (CAP_LENGTH / radius).min(FRAC_PI_2 * 0.25);
     let start_angle = trim;
     let end_angle = FRAC_PI_2 - trim;
@@ -1120,70 +1226,70 @@ fn push_curved_tube(
     for index in 1..=steps {
         let angle = start_angle + index as f32 / steps as f32 * (end_angle - start_angle);
         let next = point(angle);
-        push_cylinder(vertices, previous, next, TUBE_RADIUS, color);
+        push_cylinder_segments(vertices, previous, next, TUBE_RADIUS, color, segments);
         previous = next;
     }
 }
 
 pub fn grid_vertices() -> Vec<Vertex> {
-    let mut vertices = Vec::new();
-    let divisions = 300;
-    let extent = 6.0;
-    let samples = 12;
-    let step = extent * 2.0 / divisions as f32;
-    let fade = |value: f32, along: f32| {
-        let distance = value.hypot(along);
-        let t = ((distance - 1.5) / 6.0).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    };
-    for index in 0..=divisions {
-        let value = -extent + index as f32 * step;
-        let base = if index % 5 == 0 {
-            [0.74, 0.74, 0.79]
-        } else {
-            [0.83, 0.83, 0.85]
-        };
-        for sample in 0..samples {
-            let from = -extent + sample as f32 / samples as f32 * extent * 2.0;
-            let to = -extent + (sample + 1) as f32 / samples as f32 * extent * 2.0;
-            let color_a = mix_color(base, GRID_BACKGROUND, fade(value, from));
-            let color_b = mix_color(base, GRID_BACKGROUND, fade(value, to));
-            vertices.push(Vertex::new(Vec3::new(value, -0.001, from), color_a));
-            vertices.push(Vertex::new(Vec3::new(value, -0.001, to), color_b));
-            vertices.push(Vertex::new(Vec3::new(from, -0.001, value), color_a));
-            vertices.push(Vertex::new(Vec3::new(to, -0.001, value), color_b));
-        }
-    }
-    vertices
-}
-
-fn perpendicular_basis(axis: Vec3) -> (Vec3, Vec3) {
-    let reference = if axis.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
-    let first = axis.cross(reference).normalize_or_zero();
-    let second = axis.cross(first).normalize_or_zero();
-    (first, second)
+    // Drei's GridMaterial starts with a 10x10 plane and multiplies its x/z
+    // coordinates by 1 + fadeDistance (8) for the infinite-grid shader.
+    const EXTENT: f32 = 45.0;
+    const COLOR: [f32; 3] = [0.0; 3];
+    vec![
+        Vertex::new(Vec3::new(-EXTENT, 0.0, -EXTENT), COLOR),
+        Vertex::new(Vec3::new(EXTENT, 0.0, -EXTENT), COLOR),
+        Vertex::new(Vec3::new(EXTENT, 0.0, EXTENT), COLOR),
+        Vertex::new(Vec3::new(-EXTENT, 0.0, -EXTENT), COLOR),
+        Vertex::new(Vec3::new(EXTENT, 0.0, EXTENT), COLOR),
+        Vertex::new(Vec3::new(-EXTENT, 0.0, EXTENT), COLOR),
+    ]
 }
 
 fn push_cylinder(vertices: &mut Vec<Vertex>, start: Vec3, end: Vec3, radius: f32, color: [f32; 3]) {
+    push_cylinder_segments(vertices, start, end, radius, color, SIDES);
+}
+
+fn push_cylinder_segments(
+    vertices: &mut Vec<Vertex>,
+    start: Vec3,
+    end: Vec3,
+    radius: f32,
+    color: [f32; 3],
+    segments: usize,
+) {
     let direction = end - start;
     let length = direction.length();
     if length < f32::EPSILON {
         return;
     }
     let axis = direction / length;
-    let (u, v) = perpendicular_basis(axis);
-    for side in 0..SIDES {
-        let a0 = side as f32 / SIDES as f32 * std::f32::consts::TAU;
-        let a1 = (side + 1) as f32 / SIDES as f32 * std::f32::consts::TAU;
-        let light = 0.62 + 0.38 * (a0 + 0.8).cos().max(0.0);
-        let shaded = [color[0] * light, color[1] * light, color[2] * light];
-        let offset0 = (u * a0.cos() + v * a0.sin()) * radius;
-        let offset1 = (u * a1.cos() + v * a1.sin()) * radius;
-        let a = start + offset0;
-        let b = start + offset1;
-        let c = end + offset1;
-        let d = end + offset0;
-        push_quad(vertices, a, b, c, d, shaded);
+    let rotation = glam::Quat::from_rotation_arc(Vec3::Y, axis);
+    for side in 0..segments {
+        let theta0 = side as f32 / segments as f32 * std::f32::consts::TAU;
+        let theta1 = (side + 1) as f32 / segments as f32 * std::f32::consts::TAU;
+        let normal0 = rotation * Vec3::new(theta0.sin(), 0.0, theta0.cos());
+        let normal1 = rotation * Vec3::new(theta1.sin(), 0.0, theta1.cos());
+        let bottom0 = start + normal0 * radius;
+        let bottom1 = start + normal1 * radius;
+        let top0 = end + normal0 * radius;
+        let top1 = end + normal1 * radius;
+        vertices.extend([
+            Vertex::with_normal(bottom0, color, normal0),
+            Vertex::with_normal(bottom1, color, normal1),
+            Vertex::with_normal(top0, color, normal0),
+            Vertex::with_normal(top0, color, normal0),
+            Vertex::with_normal(bottom1, color, normal1),
+            Vertex::with_normal(top1, color, normal1),
+        ]);
+        vertices.extend([
+            Vertex::with_normal(start, color, -axis),
+            Vertex::with_normal(bottom1, color, -axis),
+            Vertex::with_normal(bottom0, color, -axis),
+            Vertex::with_normal(end, color, axis),
+            Vertex::with_normal(top0, color, axis),
+            Vertex::with_normal(top1, color, axis),
+        ]);
     }
 }
 
@@ -1210,55 +1316,87 @@ fn push_octahedron(vertices: &mut Vec<Vertex>, center: Vec3, radius: f32, color:
     }
 }
 
-fn push_sphere(vertices: &mut Vec<Vertex>, center: Vec3, radius: f32, color: [f32; 3]) {
-    let stacks = 7;
-    let slices = 12;
-    for stack in 0..stacks {
-        let latitude0 =
-            -std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * stack as f32 / stacks as f32;
-        let latitude1 = -std::f32::consts::FRAC_PI_2
-            + std::f32::consts::PI * (stack + 1) as f32 / stacks as f32;
-        for slice in 0..slices {
-            let longitude0 = std::f32::consts::TAU * slice as f32 / slices as f32;
-            let longitude1 = std::f32::consts::TAU * (slice + 1) as f32 / slices as f32;
-            let point = |latitude: f32, longitude: f32| {
-                center
-                    + Vec3::new(
-                        latitude.cos() * longitude.cos(),
-                        latitude.sin(),
-                        latitude.cos() * longitude.sin(),
-                    ) * radius
-            };
-            let a = point(latitude0, longitude0);
-            let b = point(latitude0, longitude1);
-            let c = point(latitude1, longitude1);
-            let d = point(latitude1, longitude0);
-            let light = 0.7 + 0.3 * (longitude0 + 0.7).cos().max(0.0);
-            let shaded = [color[0] * light, color[1] * light, color[2] * light];
-            push_quad(vertices, a, b, c, d, shaded);
+fn push_sphere(
+    vertices: &mut Vec<Vertex>,
+    center: Vec3,
+    radius: f32,
+    color: [f32; 3],
+    segments: usize,
+) {
+    let grid = (0..=segments)
+        .map(|iy| {
+            let theta = std::f32::consts::PI * iy as f32 / segments as f32;
+            (0..=segments)
+                .map(|ix| {
+                    let phi = std::f32::consts::TAU * ix as f32 / segments as f32;
+                    let normal = Vec3::new(
+                        -phi.cos() * theta.sin(),
+                        theta.cos(),
+                        phi.sin() * theta.sin(),
+                    );
+                    (center + normal * radius, normal)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    for iy in 0..segments {
+        for ix in 0..segments {
+            let a = grid[iy][ix + 1];
+            let b = grid[iy][ix];
+            let c = grid[iy + 1][ix];
+            let d = grid[iy + 1][ix + 1];
+            if iy != 0 {
+                push_triangle_normals(vertices, [a, b, d], color);
+            }
+            if iy != segments - 1 {
+                push_triangle_normals(vertices, [b, c, d], color);
+            }
         }
     }
 }
 
-fn push_quad(vertices: &mut Vec<Vertex>, a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: [f32; 3]) {
+fn push_triangle_normals(
+    vertices: &mut Vec<Vertex>,
+    positions: [(Vec3, Vec3); 3],
+    color: [f32; 3],
+) {
+    vertices
+        .extend(positions.map(|(position, normal)| Vertex::with_normal(position, color, normal)));
+}
+
+fn push_quad_normals_both(
+    vertices: &mut Vec<Vertex>,
+    positions: [Vec3; 4],
+    normals: [Vec3; 4],
+    color: [f32; 3],
+) {
+    let [a, b, c, d] = positions;
+    let [normal_a, normal_b, normal_c, normal_d] = normals;
     vertices.extend([
-        Vertex::new(a, color),
-        Vertex::new(b, color),
-        Vertex::new(c, color),
-        Vertex::new(a, color),
-        Vertex::new(c, color),
-        Vertex::new(d, color),
+        Vertex::with_normal(a, color, normal_a),
+        Vertex::with_normal(b, color, normal_b),
+        Vertex::with_normal(c, color, normal_c),
+        Vertex::with_normal(a, color, normal_a),
+        Vertex::with_normal(c, color, normal_c),
+        Vertex::with_normal(d, color, normal_d),
+        Vertex::with_normal(a, color, -normal_a),
+        Vertex::with_normal(c, color, -normal_c),
+        Vertex::with_normal(b, color, -normal_b),
+        Vertex::with_normal(a, color, -normal_a),
+        Vertex::with_normal(d, color, -normal_d),
+        Vertex::with_normal(c, color, -normal_c),
     ]);
 }
 
 fn push_triangle_both(vertices: &mut Vec<Vertex>, a: Vec3, b: Vec3, c: Vec3, color: [f32; 3]) {
+    let normal = (b - a).cross(c - a).normalize_or_zero();
     vertices.extend([
-        Vertex::new(a, color),
-        Vertex::new(b, color),
-        Vertex::new(c, color),
-        Vertex::new(a, color),
-        Vertex::new(c, color),
-        Vertex::new(b, color),
+        Vertex::with_normal(a, color, normal),
+        Vertex::with_normal(b, color, normal),
+        Vertex::with_normal(c, color, normal),
+        Vertex::with_normal(a, color, -normal),
+        Vertex::with_normal(c, color, -normal),
+        Vertex::with_normal(b, color, -normal),
     ]);
 }
 
@@ -1278,20 +1416,26 @@ mod tests {
         assert!(mesh.vertices.iter().all(|vertex| {
             vertex.position.iter().all(|value| value.is_finite())
                 && vertex.color.iter().all(|value| value.is_finite())
+                && vertex.normal.iter().all(|value| value.is_finite())
         }));
     }
 
     #[test]
     fn grid_is_bounded_and_non_empty() {
         let grid = grid_vertices();
-        assert!(!grid.is_empty());
-        assert!(grid.len().is_multiple_of(2));
+        assert_eq!(grid.len(), 6);
+        assert!(grid.iter().all(|vertex| {
+            vertex.position[1] == 0.0
+                && vertex.position[0].abs() <= 45.0
+                && vertex.position[2].abs() <= 45.0
+        }));
     }
 
     fn finite(mesh: &SceneMesh) -> bool {
         mesh.vertices.iter().all(|vertex| {
             vertex.position.iter().all(|value| value.is_finite())
                 && vertex.color.iter().all(|value| value.is_finite())
+                && vertex.normal.iter().all(|value| value.is_finite())
         })
     }
 
@@ -1465,6 +1609,7 @@ mod tests {
                 panel_first: None,
                 slide_first: None,
                 bridge_first: None,
+                camera_eye: Vec3::new(2.0, 1.5, 2.0),
             },
             4,
         );
@@ -1477,6 +1622,7 @@ mod tests {
                 panel_first: Some("t_1"),
                 slide_first: None,
                 bridge_first: None,
+                camera_eye: Vec3::new(2.0, 1.5, 2.0),
             },
             4,
         );

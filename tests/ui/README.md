@@ -52,6 +52,24 @@ state counts, accessible interactive counts and action results are checked
 separately, and the Rust UI tests also assert the presence and bounds of key
 controls.
 
+Current Rust/WASM measurements at the fixed Chromium baseline:
+
+| Scenario | Total mismatch |
+| --- | ---: |
+| `desktop-empty` | 0.87% |
+| `mobile-empty` | 2.84% |
+| `desktop-a0128` | 3.15% |
+| `mobile-a0128` | 5.70% |
+| `desktop-rich` | 1.53% |
+| `mobile-rich` | 3.29% |
+
+The remaining differences are concentrated in browser DirectWrite subpixel
+text versus egui grayscale glyph rasterization, Gizmo sprite texture edges, and
+WebGL-versus-wgpu geometric edge coverage. Geometry, material values, UV
+layout, responsive dimensions, control rectangles, scrollbar geometry and
+role/state checks are aligned directly; these measurements are not a claim of
+pixel identity.
+
 ## Capture and compare
 
 For the TypeScript baseline, let the harness own a temporary Vite server:
