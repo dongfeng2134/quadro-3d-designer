@@ -28,7 +28,7 @@
 - UI parity remains a separate browser regression suite because
   rust-anything does not compare React DOM/Three.js and egui/wgpu rendering.
   On the fixed Chromium baseline the six Rust/WASM scenarios currently measure
-  0.84%, 2.40%, 1.98%, 4.29%, 1.48% and 2.82% total mismatch. Screenshot
+  0.71%, 2.33%, 1.75%, 4.22%, 1.29% and 2.74% total mismatch. Screenshot
   region budgets are regression guards, not pixel identity.
 - The Rust CLI keeps file operations; the live Vite preview remains legacy
   development tooling because the requested product has no local client or

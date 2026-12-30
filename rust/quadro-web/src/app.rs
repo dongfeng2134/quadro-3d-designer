@@ -18,8 +18,8 @@ const ACCENT: Color32 = Color32::from_rgb(21, 93, 252);
 const NEW_FILE: Color32 = Color32::from_rgb(25, 60, 184);
 const RED_CLEAR_BG: Color32 = Color32::from_rgb(130, 24, 26);
 const RED_CLEAR_TEXT: Color32 = Color32::from_rgb(255, 162, 162);
-const FONT_SEMIBOLD: &str = "Quadro Semibold";
-const FONT_BOLD: &str = "Quadro Bold";
+pub(crate) const FONT_SEMIBOLD: &str = "Quadro Semibold";
+pub(crate) const FONT_BOLD: &str = "Quadro Bold";
 
 const COLORS: [(&str, &str, Color32); 4] = [
     ("red", "#e53e3e", Color32::from_rgb(229, 62, 62)),
@@ -91,6 +91,7 @@ impl QuadroApp {
         }
         configure_style(&cc.egui_ctx);
         install_cjk_font(&cc.egui_ctx);
+        crate::web_glyphs::install(&cc.egui_ctx);
         let preview = web_sys::window()
             .and_then(|window| window.location().search().ok())
             .is_some_and(|search| search.contains("preview=1"));

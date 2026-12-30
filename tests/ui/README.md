@@ -56,19 +56,20 @@ Current Rust/WASM measurements at the fixed Chromium baseline:
 
 | Scenario | Total mismatch |
 | --- | ---: |
-| `desktop-empty` | 0.84% |
-| `mobile-empty` | 2.40% |
-| `desktop-a0128` | 1.98% |
-| `mobile-a0128` | 4.29% |
-| `desktop-rich` | 1.48% |
-| `mobile-rich` | 2.82% |
+| `desktop-empty` | 0.71% |
+| `mobile-empty` | 2.33% |
+| `desktop-a0128` | 1.75% |
+| `mobile-a0128` | 4.22% |
+| `desktop-rich` | 1.29% |
+| `mobile-rich` | 2.74% |
 
 The remaining differences are concentrated in browser DirectWrite subpixel
-text versus egui grayscale glyph rasterization and WebGL-versus-wgpu geometric
-edge coverage; the Gizmo labels and zoom-control rasterization also retain
-small antialiasing differences. Geometry, material values, UV layout, responsive
-dimensions, control rectangles, scrollbar geometry and role/state checks are
-aligned directly; these measurements are not a claim of pixel identity.
+text versus Canvas/egui grayscale glyph coverage and WebGL-versus-wgpu
+geometric edge coverage. The Gizmo labels and zoom-control rasterization also
+retain small antialiasing differences. Geometry, material values, UV layout,
+responsive dimensions, control rectangles, scrollbar geometry and role/state
+checks are aligned directly; these measurements are not a claim of pixel
+identity.
 
 ## Capture and compare
 
