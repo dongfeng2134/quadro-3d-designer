@@ -190,6 +190,16 @@ pub async fn open_session(
                 .iter()
                 .map(|value| (*value).to_owned())
                 .collect(),
+            firefox_user_prefs: matches!(engine, Engine::Firefox).then(|| {
+                [
+                    ("gfx.webrender.software".to_owned(), json!(true)),
+                    ("webgl.disabled".to_owned(), json!(false)),
+                    ("webgl.enable-webgl2".to_owned(), json!(true)),
+                    ("webgl.force-enabled".to_owned(), json!(true)),
+                ]
+                .into_iter()
+                .collect()
+            }),
             ..LaunchOptions::default()
         })
         .await
@@ -231,9 +241,18 @@ pub async fn open_session(
     .context("install initial storage script")?;
     let page = page;
     page.goto(url).await.context("open application")?;
-    wait_for_app(&page)
-        .await
-        .with_context(|| format!("wait for {engine:?} application"))?;
+    if let Err(error) = wait_for_app(&page).await {
+        let status = page
+            .eval("document.querySelector('#status')?.textContent ?? ''")
+            .await
+            .unwrap_or_else(|_| "<unavailable>".to_owned());
+        return Err(error).with_context(|| {
+            format!(
+                "wait for {engine:?} application at {}; status={status:?}",
+                page.url()
+            )
+        });
+    }
     Ok(PageSession {
         browser,
         context,
