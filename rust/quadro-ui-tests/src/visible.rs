@@ -303,6 +303,10 @@ async fn test_tube_and_panel_controls(url: &str) -> Result<()> {
         ensure!(state(page).await?["design"]["panels"][0]["material"] == material);
     }
     click_control(page, "panel:material:rainbow").await?;
+    wait_until(page, 4000, |state| {
+        state.pointer("/controls/panel:rainbow-direction").is_some()
+    })
+    .await?;
     click_control(page, "panel:rainbow-direction").await?;
     let vertical = state(page).await?["design"]["panels"][0]["rainbowVertical"].clone();
     click_control(page, "panel:flip").await?;
