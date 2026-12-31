@@ -282,8 +282,14 @@ Every branch push and pull request runs:
 - formatting, native and WASM Clippy, and `cargo audit` against the workspace
   lockfile;
 - native unit and integration tests on Linux, Windows, and macOS;
-- the complete browser regression on Windows, where the fixed visual reference
-  images are produced.
+- the complete functional browser matrix on Windows.
+
+Hosted runners use software rendering, so their pixels do not match the fixed
+hardware-rendered reference screenshots. The full `test` entry therefore keeps
+the visual comparison as a local or GPU-backed gate. CI runs
+`test-functional`, which still covers visible controls, pointer and touch
+input, reducer integration, persistence, exports, WebGL2 fallback, connector
+visual state, and all three browser engines.
 
 The release workflow reuses the same verification before building and publishing
 platform artifacts.

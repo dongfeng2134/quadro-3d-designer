@@ -13,6 +13,12 @@ Run every suite:
 cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- all
 ```
 
+Run every behavioral suite without the fixed-renderer screenshot comparison:
+
+```sh
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- functional
+```
+
 Run one suite (`visible`, `operations`, `regressions`, `interactions`,
 `touch`, `parity`, `connector-visual`, `webgl`, `browsers`) by passing its name.
 Pass `serve` to keep the Rust static server running for manual inspection.

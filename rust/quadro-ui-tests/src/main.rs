@@ -22,32 +22,33 @@ async fn main() -> Result<()> {
         return Ok(());
     }
     let run_all = suite == "all";
+    let run_functional = suite == "functional";
     let result: Result<()> = async {
-        if run_all || suite == "operations" {
+        if run_all || run_functional || suite == "operations" {
             operations::run(&url).await?;
         }
-        if run_all || suite == "regressions" {
+        if run_all || run_functional || suite == "regressions" {
             regressions::run(&url).await?;
         }
-        if run_all || suite == "interactions" {
+        if run_all || run_functional || suite == "interactions" {
             interactions::run(&url).await?;
         }
-        if run_all || suite == "touch" {
+        if run_all || run_functional || suite == "touch" {
             touch::run(&url).await?;
         }
         if run_all || suite == "parity" {
             parity::run(&url).await?;
         }
-        if run_all || suite == "visible" {
+        if run_all || run_functional || suite == "visible" {
             visible::run(&url).await?;
         }
-        if run_all || suite == "connector-visual" {
+        if run_all || run_functional || suite == "connector-visual" {
             connector_visual::run(&url).await?;
         }
-        if run_all || suite == "webgl" {
+        if run_all || run_functional || suite == "webgl" {
             webgl::run(&url).await?;
         }
-        if run_all || suite == "browsers" {
+        if run_all || run_functional || suite == "browsers" {
             browsers::run(&url).await?;
         }
         Ok(())

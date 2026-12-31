@@ -260,7 +260,12 @@ cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test
 
 - 格式检查、本机与 WASM Clippy，以及针对 workspace 锁文件的 `cargo audit`；
 - Linux、Windows 和 macOS 上的原生单元与集成测试；
-- Windows 上的完整浏览器回归，固定视觉参考图在该平台生成。
+- Windows 上的完整浏览器功能矩阵。
+
+托管 runner 使用软件渲染，像素不会与固定的硬件渲染参考截图完全一致。因此完整的
+`test` 入口仍包含视觉比较，供本机或具备 GPU 的环境执行；CI 执行
+`test-functional`，仍覆盖可见控件、指针和触控输入、reducer 集成、持久化、导出、
+WebGL2 回退、连接件视觉状态以及 Chromium/Firefox/WebKit 三个浏览器引擎。
 
 发布流水线会复用同一套验证，通过后再构建和发布各平台产物。
 

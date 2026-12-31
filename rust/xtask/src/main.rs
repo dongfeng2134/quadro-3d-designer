@@ -15,13 +15,16 @@ fn run() -> Result<(), String> {
     let command = env::args().nth(1);
     match command.as_deref() {
         Some("build") => build(),
-        Some("test") => test(),
+        Some("test") => test("all"),
+        Some("test-functional") => test("functional"),
         Some("help") | Some("-h") | Some("--help") | None => {
-            println!("Usage: cargo run --manifest-path ../xtask/Cargo.toml -- <build|test>");
+            println!(
+                "Usage: cargo run --manifest-path ../xtask/Cargo.toml -- <build|test|test-functional>"
+            );
             Ok(())
         }
         Some(other) => Err(format!(
-            "unknown command {other:?}; expected `build` or `test`"
+            "unknown command {other:?}; expected `build`, `test` or `test-functional`"
         )),
     }
 }
@@ -84,7 +87,7 @@ fn build() -> Result<(), String> {
     Ok(())
 }
 
-fn test() -> Result<(), String> {
+fn test(browser_suite: &str) -> Result<(), String> {
     for crate_name in [
         "quadro-core",
         "quadro-domain",
@@ -191,7 +194,7 @@ fn test() -> Result<(), String> {
             "--manifest-path",
             "quadro-ui-tests/Cargo.toml",
             "--",
-            "all",
+            browser_suite,
         ],
     )?;
     Ok(())

@@ -207,8 +207,12 @@ Branch pushes and pull requests run:
 
 - formatting, native Clippy, WASM Clippy, and `cargo audit`;
 - native unit/integration tests on Linux, Windows, and macOS;
-- complete Chromium/Firefox/WebKit regression on Windows, where the fixed
-  visual reference images are produced.
+- complete functional Chromium/Firefox/WebKit regression on Windows.
+
+Hosted runners use software rendering and do not match the fixed
+hardware-rendered reference screenshots. CI therefore uses `test-functional`.
+The full `test` entry, including the screenshot comparison, remains required
+locally or on a GPU-backed runner.
 
 The release tag must match `workspace.package.version`. A tag such as `v1.0.0`
 runs the same verification and publishes:

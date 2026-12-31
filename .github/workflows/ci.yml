@@ -91,7 +91,7 @@ jobs:
         os:
           - ubuntu-24.04
           - windows-2022
-          - macos-latest
+          - macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -126,7 +126,7 @@ jobs:
         run: cargo test --locked --manifest-path rust/quadro-cli/Cargo.toml
 
   browser-regression:
-    name: Rust browser regression (Chromium, Firefox and WebKit)
+    name: Rust browser behavior regression (Chromium, Firefox and WebKit)
     needs: static
     runs-on: windows-2022
     steps:
@@ -169,6 +169,6 @@ jobs:
       - name: Install test browsers and system libraries
         run: ferridriver install chromium firefox webkit
 
-      - name: Run complete Rust verification entry
-        run: cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test
+      - name: Run browser behavior matrix
+        run: cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test-functional
 
