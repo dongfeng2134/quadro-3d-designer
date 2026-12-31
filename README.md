@@ -87,8 +87,10 @@ then builds the platform-independent browser package and CLI binaries for:
 - Windows x86_64;
 - macOS x86_64 and Apple Silicon.
 
-The workflow publishes archives and `SHA256SUMS.txt` as GitHub Release assets.
-The release tag must match the version in the five product `Cargo.toml` files.
+The workflow publishes one platform-independent
+`quadro-web-v<version>.tar.gz`, the platform-specific CLI archives and
+`SHA256SUMS.txt` as GitHub Release assets. The release tag must match the
+version in the five product `Cargo.toml` files.
 
 ## CLI
 

@@ -82,8 +82,9 @@ Chromium/Firefox/WebKit 完整浏览器回归。
 - Windows x86_64；
 - macOS x86_64 与 Apple Silicon。
 
-工作流会把这些归档和 `SHA256SUMS.txt` 发布到 GitHub Release。tag 版本必须与五个
-产品 crate 的 `Cargo.toml` 版本一致。
+工作流会发布一份平台无关的 `quadro-web-v<version>.tar.gz`、按平台拆分的 CLI
+归档和 `SHA256SUMS.txt` 到 GitHub Release。tag 版本必须与五个产品 crate 的
+`Cargo.toml` 版本一致。
 
 ## CLI
 

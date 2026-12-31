@@ -145,7 +145,6 @@ jobs:
           mkdir -p release
 
           tar -czf "release/quadro-web-${GITHUB_REF_NAME}.tar.gz" -C artifacts/browser-package dist
-          (cd artifacts/browser-package && zip -qr "$GITHUB_WORKSPACE/release/quadro-web-${GITHUB_REF_NAME}.zip" dist)
 
           for directory in artifacts/quadro-*
           do
