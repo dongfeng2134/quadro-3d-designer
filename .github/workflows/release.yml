@@ -141,7 +141,11 @@ jobs:
           sudo apt-get install --yes zip
           mkdir -p release
 
-          tar -czf "release/quadro-web-${GITHUB_REF_NAME}.tar.gz" -C artifacts/browser-package dist
+          web_name="quadro-web-${GITHUB_REF_NAME}"
+          web_stage="release-stage/${web_name}"
+          mkdir -p "$web_stage"
+          cp -a artifacts/browser-package/. "$web_stage/"
+          tar -czf "release/${web_name}.tar.gz" -C release-stage "$web_name"
 
           for directory in artifacts/quadro-*
           do
