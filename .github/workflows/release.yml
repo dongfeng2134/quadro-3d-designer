@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
-  RUST_TOOLCHAIN: 1.97.0
+  RUST_TOOLCHAIN: 1.98.0
 
 jobs:
   validate:
@@ -29,21 +29,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected="v$(cargo metadata --no-deps --format-version 1 --manifest-path rust/quadro-cli/Cargo.toml | jq -r '.packages[0].version')"
+          metadata="$(cargo metadata --no-deps --format-version 1 --manifest-path rust/Cargo.toml)"
+          version="$(jq -r '.packages[] | select(.name == "quadro-cli") | .version' <<< "$metadata")"
+          expected="v$version"
           if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
             echo "Tag $GITHUB_REF_NAME does not match package version $expected" >&2
             exit 1
           fi
-          for manifest in \
-            rust/quadro-core/Cargo.toml \
-            rust/quadro-domain/Cargo.toml \
-            rust/quadro-engine/Cargo.toml \
-            rust/quadro-web/Cargo.toml \
-            rust/quadro-cli/Cargo.toml
+          for package in quadro-core quadro-domain quadro-engine quadro-web quadro-cli
           do
-            version="$(cargo metadata --no-deps --format-version 1 --manifest-path "$manifest" | jq -r '.packages[0].version')"
-            if [[ "v$version" != "$expected" ]]; then
-              echo "$manifest has version $version, expected ${expected#v}" >&2
+            package_version="$(jq -r --arg package "$package" '.packages[] | select(.name == $package) | .version' <<< "$metadata")"
+            if [[ "v$package_version" != "$expected" ]]; then
+              echo "$package has version $package_version, expected ${expected#v}" >&2
               exit 1
             fi
           done

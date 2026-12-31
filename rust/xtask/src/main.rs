@@ -38,7 +38,8 @@ fn build() -> Result<(), String> {
             &web.join("Cargo.toml").to_string_lossy(),
             "--target",
             "wasm32-unknown-unknown",
-            "--release",
+            "--profile",
+            "web",
             "--target-dir",
             &target.to_string_lossy(),
         ])
@@ -58,7 +59,7 @@ fn build() -> Result<(), String> {
 
     let wasm = target
         .join("wasm32-unknown-unknown")
-        .join("release")
+        .join("web")
         .join("quadro_web.wasm");
     let status = Command::new("wasm-bindgen")
         .arg("--target")

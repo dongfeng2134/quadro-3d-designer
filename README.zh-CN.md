@@ -31,12 +31,14 @@ tests/ui/          固定参考截图、状态和 QDF/rich 测试数据
 
 旧 React/TypeScript/Three.js 实现不在当前分支中。core/domain 的行为记录保存在
 各自的 `cases.jsonl`，由 `cargo test` 直接通过 Rust API 回放。
+所有 Rust 包都属于 `rust/Cargo.toml` workspace，应用版本只在其中的
+`workspace.package.version` 维护。
 
 ## 构建
 
-依赖：带 `wasm32-unknown-unknown` 的 Rust、0.2.130 版 `wasm-bindgen-cli`
-以及 UI 回归需要的浏览器二进制。不需要 Node.js、pnpm、JavaScript 测试运行器
-或 Python。
+依赖：Rust 1.98 或更新版本、`wasm32-unknown-unknown` 目标、0.2.130 版
+`wasm-bindgen-cli`，以及 UI 回归需要的浏览器二进制。不需要 Node.js、pnpm、
+JavaScript 测试运行器或 Python。
 
 ```sh
 cargo run --manifest-path rust/xtask/Cargo.toml -- build
@@ -83,8 +85,8 @@ Chromium/Firefox/WebKit 完整浏览器回归。
 - macOS x86_64 与 Apple Silicon。
 
 工作流会发布一份平台无关的 `quadro-web-v<version>.tar.gz`、按平台拆分的 CLI
-归档和 `SHA256SUMS.txt` 到 GitHub Release。tag 版本必须与五个产品 crate 的
-`Cargo.toml` 版本一致。
+归档和 `SHA256SUMS.txt` 到 GitHub Release。tag 版本必须与 `rust/Cargo.toml`
+中唯一的 workspace 版本一致。
 
 ## CLI
 

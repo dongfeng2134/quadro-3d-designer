@@ -1297,8 +1297,8 @@ fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera, textures: Option<&m
     let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
     if let Some(textures) = textures {
         let pixels_per_point = ui.ctx().pixels_per_point();
-        for index in 0..3 {
-            let center = anchor - vectors[index] - egui::vec2(0.0, 0.15);
+        for (index, vector) in vectors.iter().copied().enumerate() {
+            let center = anchor - vector - egui::vec2(0.0, 0.15);
             let center_px = Vec2::new(center.x * pixels_per_point, center.y * pixels_per_point);
             let size_px = (30.0 * pixels_per_point).round().max(1.0) as u32;
             let key = gizmo_key(center_px, size_px);
@@ -1329,8 +1329,8 @@ fn paint_axes(ui: &egui::Ui, viewport: Rect, camera: Camera, textures: Option<&m
                 Color32::from_white_alpha(191),
             );
         }
-        for index in 0..3 {
-            let center = anchor + vectors[index] - egui::vec2(0.0, 0.15);
+        for (index, vector) in vectors.iter().copied().enumerate() {
+            let center = anchor + vector - egui::vec2(0.0, 0.15);
             let center_px = Vec2::new(center.x * pixels_per_point, center.y * pixels_per_point);
             let size_px = (40.0 * pixels_per_point).round().max(1.0) as u32;
             let key = gizmo_key(center_px, size_px);

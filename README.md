@@ -34,12 +34,14 @@ tests/ui/
 `quadro-core` and `quadro-domain` keep their recorded behavior in
 `cases.jsonl`; `cargo test` executes those cases directly in Rust. The old
 React/TypeScript/Three.js implementation is not present in this branch.
+All Rust packages belong to the `rust/Cargo.toml` workspace, whose
+`workspace.package.version` is the only application-version source.
 
 ## Build
 
-Prerequisites: Rust with `wasm32-unknown-unknown`, `wasm-bindgen-cli` 0.2.130,
-and browser binaries for the UI regression. No Node.js, pnpm, JavaScript test
-runner or Python installation is used.
+Prerequisites: Rust 1.98 or newer with `wasm32-unknown-unknown`,
+`wasm-bindgen-cli` 0.2.130, and browser binaries for the UI regression. No
+Node.js, pnpm, JavaScript test runner or Python installation is used.
 
 ```sh
 cargo run --manifest-path rust/xtask/Cargo.toml -- build
@@ -90,7 +92,7 @@ then builds the platform-independent browser package and CLI binaries for:
 The workflow publishes one platform-independent
 `quadro-web-v<version>.tar.gz`, the platform-specific CLI archives and
 `SHA256SUMS.txt` as GitHub Release assets. The release tag must match the
-version in the five product `Cargo.toml` files.
+single workspace version in `rust/Cargo.toml`.
 
 ## CLI
 

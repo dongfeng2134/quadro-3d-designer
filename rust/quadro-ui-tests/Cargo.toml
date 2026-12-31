@@ -1,11 +1,9 @@
-[workspace]
-
 [package]
 name = "quadro-ui-tests"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.97"
-publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure-Rust browser regression runner for QUADRO"
 
 [dependencies]

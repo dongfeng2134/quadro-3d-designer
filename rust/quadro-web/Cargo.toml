@@ -1,11 +1,9 @@
-[workspace]
-
 [package]
 name = "quadro-web"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.97"
-publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "QUADRO browser-only Rust/WASM frontend"
 
 [lib]
@@ -48,12 +46,6 @@ web-sys = { version = "0.3", features = [
     "console",
 ] }
 wgpu = { version = "30", default-features = false, features = ["webgpu", "wgsl"] }
-
-[profile.release]
-lto = true
-opt-level = "s"
-codegen-units = 1
-panic = "abort"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

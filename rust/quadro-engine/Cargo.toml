@@ -1,11 +1,9 @@
-[workspace]
-
 [package]
 name = "quadro-engine"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.97"
-publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Shared pure-Rust QUADRO editor domain for the browser frontend"
 
 [lib]
