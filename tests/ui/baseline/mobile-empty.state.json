@@ -1,0 +1,46 @@
+{
+  "bodyScroll": {
+    "height": 844,
+    "width": 390
+  },
+  "buttonCount": 20,
+  "canvasCount": 1,
+  "saved": {
+    "design": {
+      "bridges": [],
+      "connectors": [
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_origin",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "type": 1,
+          "visible": true
+        }
+      ],
+      "corners": [],
+      "panels": [],
+      "slides": [],
+      "tubes": []
+    },
+    "selectedColor": "random",
+    "selectedLength": 35
+  },
+  "testState": null,
+  "title": "QUADRO 3D Designer · 攀爬架设计器",
+  "viewport": {
+    "height": 844,
+    "width": 390
+  }
+}

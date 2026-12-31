@@ -1,0 +1,331 @@
+{
+  "a11yInteractiveCount": 0,
+  "bodyScroll": {
+    "height": 844,
+    "width": 390
+  },
+  "buttonCount": 20,
+  "canvasCount": 1,
+  "saved": {
+    "design": {
+      "bridges": [
+        {
+          "color": "#e53e3e",
+          "id": "br_demo",
+          "tubeAId": "t_panel_x",
+          "tubeBId": "t_panel_top"
+        }
+      ],
+      "connectors": [
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_origin",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "type": 1,
+          "visible": true
+        },
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_panel_right",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            400,
+            0,
+            0
+          ],
+          "type": 1,
+          "visible": true
+        },
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_panel_up",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            0,
+            400,
+            0
+          ],
+          "type": 1,
+          "visible": true
+        },
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_panel_far",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            400,
+            400,
+            0
+          ],
+          "type": 1,
+          "visible": true
+        },
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_corner_joint",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            0,
+            0,
+            400
+          ],
+          "type": 1,
+          "visible": true
+        },
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_corner_socket",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            58.578643762690504,
+            58.578643762690504,
+            400
+          ],
+          "type": 1,
+          "visible": true
+        },
+        {
+          "bitmask": 4095,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "c_corner_far",
+          "id1": 0,
+          "id2": 0,
+          "position": [
+            341.4213562373095,
+            341.4213562373095,
+            400
+          ],
+          "type": 1,
+          "visible": true
+        }
+      ],
+      "corners": [
+        {
+          "dir": [
+            0.7071067811865476,
+            0.7071067811865476,
+            0
+          ],
+          "id": "k_demo",
+          "jointPos": [
+            0,
+            0,
+            400
+          ],
+          "socketPos": [
+            58.578643762690504,
+            58.578643762690504,
+            400
+          ]
+        }
+      ],
+      "panels": [
+        {
+          "color": "#38a169",
+          "corners": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              400,
+              0,
+              0
+            ],
+            [
+              400,
+              400,
+              0
+            ],
+            [
+              0,
+              400,
+              0
+            ]
+          ],
+          "id": "p_rainbow",
+          "material": "rainbow"
+        }
+      ],
+      "slides": [
+        {
+          "color": "#ecc94b",
+          "handleTubeId": "t_panel_y",
+          "id": "sl_demo",
+          "topTubeId": "t_panel_x"
+        }
+      ],
+      "tubes": [
+        {
+          "color": "red",
+          "colorId": 2,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "t_panel_x",
+          "length": 35,
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "visible": true
+        },
+        {
+          "color": "green",
+          "colorId": 3,
+          "direction": [
+            0,
+            4,
+            0,
+            0
+          ],
+          "id": "t_panel_y",
+          "length": 35,
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "visible": true
+        },
+        {
+          "color": "yellow",
+          "colorId": 5,
+          "direction": [
+            0,
+            4,
+            0,
+            0
+          ],
+          "id": "t_panel_right",
+          "length": 35,
+          "position": [
+            400,
+            0,
+            0
+          ],
+          "visible": true
+        },
+        {
+          "color": "blue",
+          "colorId": 4,
+          "direction": [
+            4,
+            0,
+            0,
+            0
+          ],
+          "id": "t_panel_top",
+          "length": 35,
+          "position": [
+            0,
+            400,
+            0
+          ],
+          "visible": true
+        },
+        {
+          "color": "green",
+          "colorId": 3,
+          "direction": [
+            0,
+            0,
+            4,
+            0
+          ],
+          "id": "t_corner_body",
+          "length": 35,
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "visible": true
+        },
+        {
+          "color": "red",
+          "colorId": 2,
+          "direction": [
+            2.8284271247461903,
+            2.8284271247461903,
+            0,
+            0
+          ],
+          "id": "t_corner_diagonal",
+          "length": 35,
+          "position": [
+            58.578643762690504,
+            58.578643762690504,
+            400
+          ],
+          "visible": true
+        }
+      ]
+    },
+    "selectedColor": "random",
+    "selectedLength": 35
+  },
+  "testState": null,
+  "title": "QUADRO 3D Designer · 攀爬架设计器",
+  "viewport": {
+    "height": 844,
+    "width": 390
+  }
+}

@@ -1,141 +1,315 @@
-<div align="center">
-
-<img src="public/favicon.svg" width="76" height="76" alt="QUADRO 3D Designer logo" />
-
 # QUADRO 3D Designer
 
-A browser-based 3D designer for [QUADRO](https://www.quadro.com/) climbing-frame builds — snap tubes and connectors onto a grid, add panels, slides, bridges and 45° corners, then read off a live parts list.
+[简体中文](./README.zh-CN.md)
 
-**English** · [简体中文 →](./README.zh-CN.md)
+# 1. Overview
 
-**[🌐 Live Demo → quadro.voka.cc](https://quadro.voka.cc)**
+QUADRO 3D Designer is a browser-based editor for QUADRO climbing-frame
+designs. It supports building and editing frame geometry, managing connected
+assemblies, producing a parts list, and importing or exporting design files.
 
-![QUADRO 3D Designer screenshot](public/screenshot.webp)
+The editor is implemented in Rust. The browser application is compiled to
+WebAssembly and delivered as a platform-independent static package. A separate
+Rust CLI provides deterministic file operations for scripts and agents. The
+browser application does not require an application server, database, account,
+or native desktop wrapper.
 
-</div>
+# 2. Features
 
-> 🇨🇳 **中文用户** → 点击 **[简体中文文档](./README.zh-CN.md)** 查看中文说明。
+## 2.1 Frame design
 
----
+- Create straight tubes and connectors on a three-dimensional grid.
+- Add curved tubes, 45-degree corners, panels, slides, and hanging bridges.
+- Choose tube colors, tube lengths, and panel material styles.
+- Snap placement and group movement to a 10 cm grid.
+- Edit or remove objects while preserving the connected assembly and its
+  references.
 
-## Features
+## 2.2 Selection and movement
 
-- **Grid-snapped 3D building** — click a connector to add a tube in any of 6 directions; connectors are placed automatically at every joint.
-- **Tube lengths & colors** — 15 / 25 / 35 cm tubes in red, green, blue, yellow (or auto least-used color).
-- **Rich parts** — flat/glass/net/climb/mirror/rainbow/trampoline **panels**, **slides**, sagging **bridges**, **curved (half-circle) tubes**, and **45° corners**.
-- **Live parts list** — tubes grouped by length & color with subtotals, connectors grouped by way-count (6→1), 45° corners and panels. **Click any row to highlight** those parts in the 3D scene.
-- **Multi-selection & group movement** — Shift/Ctrl-click or left-drag a selection box, then use the 3D transform arrows to move connected assemblies together. Touch devices get an explicit box-select mode. Movement snaps to a 10 cm grid; hold Alt for free 1 mm movement.
-- **Undo / redo** — transform drags commit once on pointer release, and the editor keeps the last 50 design changes.
-- **Live local-file preview** — watch a JSON design and automatically refresh the scene when the CLI updates that file, while keeping the current camera view.
-- **Import / Export** — read & write the QUADRO `.qdf` format, plus full-fidelity JSON export/import. Optional auto-save to a local file (Chromium browsers).
-- **Bilingual UI** — English / 中文, auto-detected from the browser, switchable in one click.
-- **Works on touch devices** — responsive layout for tablets and phones.
+- Select one object, select several objects with keyboard modifiers, or drag a
+  marquee over a region.
+- Select and drag on touch layouts, including additive box selection.
+- Highlight the current selection in the viewport and the parts list.
+- Move selected assemblies with the X, Y, and Z gizmo handles.
+- Use free movement when snapping is disabled.
+- Undo and redo edits through keyboard shortcuts and toolbar controls.
 
-## Tech stack
+## 2.3 View and interface
 
-- [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
-- [Three.js](https://threejs.org/) via [@react-three/fiber](https://github.com/pmndrs/react-three-fiber) + [@react-three/drei](https://github.com/pmndrs/drei)
-- [Vite 7](https://vite.dev/) + [Tailwind CSS v4](https://tailwindcss.com/)
+- Orbit, pan, and zoom the 3D camera.
+- Display tube, panel, slide, corner, bridge, grid, and connector geometry in
+  the viewport.
+- Show connector direction arrows with hover and selection feedback.
+- Provide matching desktop and mobile layouts, including touch-sized controls.
+- Switch between Chinese and English.
+- Expose keyboard access and an accessibility mirror for canvas-rendered
+  controls.
 
-## Getting started
+## 2.4 Parts list
 
-```bash
-# install dependencies (pnpm recommended)
-pnpm install        # or: npm install
+- Summarize tubes by length, color, quantity, and object IDs.
+- Group connectors by connector type and available directions.
+- List panels by size, material, and quantity.
+- Keep the list synchronized with selection and edits.
 
-# start the dev server
-pnpm dev            # → http://localhost:5173
+## 2.5 Files and persistence
 
-# type-check + production build
-pnpm build          # outputs to dist/
+- Import and export Design JSON without dropping supported object fields.
+- Import and export QUADRO QDF data, with explicit handling for object families
+  that QDF cannot represent.
+- Open files through the browser file picker and download files through normal
+  browser downloads.
+- Restore the current design through browser local storage.
+- Open a read-only preview without overwriting stored design data.
 
-# preview the production build
-pnpm preview
+## 2.6 Automation
 
-# unit and browser interaction tests
-pnpm test
-pnpm exec playwright install chromium   # once per machine
-pnpm test:e2e
+- Inspect, move, add, delete, and batch-edit designs with the `quadro` CLI.
+- Read Design JSON and QUADRO QDF input; write validated Design JSON.
+- Use the bundled Agent skill in
+  [`.agents/skills/quadro-designer/SKILL.md`](./.agents/skills/quadro-designer/SKILL.md).
+
+# 3. Overall Architecture
+
+## 3.1 Layered design
+
+```mermaid
+flowchart TD
+    Browser["Browser UI: DOM, pointers, touch, keyboard"] --> Web["quadro-web<br/>egui UI + browser APIs"]
+    Web --> Engine["quadro-engine<br/>domain facade"]
+    Engine --> Domain["quadro-domain<br/>actions, reducer, history"]
+    Domain --> Core["quadro-core<br/>geometry, selection, snapping, QDF"]
+    Web --> Core
+    Web --> Viewport["wgpu + WGSL 3D viewport"]
+    CLI["quadro-cli<br/>file operations"] --> Core
+    UITests["quadro-ui-tests<br/>browser regression"] --> Dist["Static WASM package"]
+    Xtask["xtask<br/>package builder"] --> Dist
 ```
 
-## CLI and agent operations
+The dependency direction is intentional:
 
-In normal use, the user only describes the desired change in text and invokes `$quadro-designer`; the Agent runs the CLI, creates the working copy, maintains the detached preview, and verifies each update. The user does not need to open a terminal or import files manually.
+- `quadro-core` contains pure geometry, selection, snapping, and file-format
+  logic. It has no renderer or UI dependency, compiles for native Rust and
+  WebAssembly, and is shared by the browser and CLI.
+- `quadro-domain` owns editor state transitions, object lifecycle rules, and
+  undo/redo history. It consumes `quadro-core` and contains no UI or platform
+  I/O.
+- `quadro-engine` provides the compact domain facade used by the browser
+  frontend.
+- `quadro-web` owns the browser boundary: egui controls, browser files and
+  storage, responsive layout, and the custom GPU viewport.
+- `quadro-cli` is independent of the browser runtime. It applies geometry and
+  selection operations directly to Design JSON files.
 
-The Agent uses `node scripts/quadro-runner.mjs`, which lazily builds and caches a plain-JavaScript CLI bundle under `node_modules/.cache`. Subsequent commands bypass `pnpm` and `tsx` startup and run directly with Node. The `pnpm --silent quadro` examples below are equivalent manual/debug entry points.
+This separation keeps geometry and state behavior reusable and testable in
+native Rust, while confining WebAssembly, browser APIs, and GPU integration to
+the frontend crate.
 
-The underlying CLI can inspect full-fidelity JSON or QDF input and move one or more connected assemblies:
+## 3.2 Browser runtime
 
-```bash
-pnpm --silent quadro inspect A0128.qdf --brief
-pnpm --silent quadro move design.json --ids "t_1,c_2" --by "10,0,0" --out work.json --preview
+The HTML shell loads the Rust WebAssembly module and provides a canvas. The
+editor chrome and responsive layout use `eframe`/`egui`. The central 3D view is
+implemented with a custom `wgpu` render pipeline and WGSL shader; it uses
+WebGPU when available and falls back to WebGL2.
+
+User input is converted into editor actions. The domain reducer validates and
+applies each action, records history, and produces the next design state.
+Geometry and scene builders derive renderable meshes from that state. The
+browser layer handles import, export, downloads, the file picker, and
+local-storage autosave.
+
+The delivered application is a static directory with no product backend.
+Tests start a temporary static HTTP server only to load the WebAssembly module.
+
+## 3.3 CLI and Agent interface
+
+The CLI is a native Rust executable that shares the core geometry and file
+logic but does not start the UI or a server. Commands accept a file, resolve
+stable object IDs, apply an operation, and write Design JSON to stdout or to
+the selected output path.
+
+The Agent skill describes the safe edit workflow: inspect stable IDs first,
+write a working copy by default, validate commands, and preserve object fields
+supported by Design JSON.
+
+## 3.4 Build and verification
+
+All Rust crates belong to the workspace in `rust/Cargo.toml`. The workspace
+package table is the only source for the application version, edition, and
+minimum supported Rust version. The workspace also owns the single
+`rust/Cargo.lock`.
+
+`quadro-xtask` builds the WASM target with the matching `wasm-bindgen-cli` and
+assembles `rust/quadro-web/dist/`. `quadro-ui-tests` drives that packaged
+application in real browsers and does not depend on frontend internals.
+
+# 4. Getting Started
+
+## 4.1 Directory structure
+
+```text
+.
+├── .agents/
+│   └── skills/quadro-designer/  Agent workflow and CLI usage rules
+├── .github/workflows/           CI and release pipelines
+├── rust/
+│   ├── Cargo.toml               Single workspace version and build profiles
+│   ├── Cargo.lock               Single locked dependency graph
+│   ├── quadro-core/             Geometry, selection, snapping and QDF
+│   ├── quadro-domain/           Reducer, history and object lifecycle
+│   ├── quadro-engine/           Browser-facing domain facade
+│   ├── quadro-web/              egui UI, wgpu viewport and WASM entry
+│   ├── quadro-cli/              Headless file-operation CLI
+│   ├── quadro-ui-tests/         Browser automation and visual comparison
+│   └── xtask/                   Static package builder and test entry
+├── tests/ui/
+│   ├── baseline/                Fixed visual and state references
+│   └── fixtures/                Design JSON and QDF test data
+├── AGENTS.md                    Development guide for coding agents
+├── README.md
+├── README.zh-CN.md
+└── LICENSE
 ```
 
-`--by` is an `x,y,z` delta in centimeters. `move` always emits JSON so panels, slides, corners, and bridges are preserved. The repository Skill is [`.agents/skills/quadro-designer/SKILL.md`](.agents/skills/quadro-designer/SKILL.md).
+## 4.2 Prerequisites
 
-`--preview` combines preview startup/reuse, the file write, and revision verification into the same command. The returned JSON includes the observed preview revision, URL, `movedIds`, and post-write part counts, so the Agent does not need separate preview-status or post-edit inspection commands.
+- Git.
+- Rust 1.98 or newer.
+- The `wasm32-unknown-unknown` Rust target.
+- `wasm-bindgen-cli` 0.2.130.
+- Chromium, Firefox, and WebKit binaries for browser regression. The Rust
+  `ferridriver-cli` can install them.
 
-For later edits, write the same working file in place. Multiple move groups can be combined into one atomic write:
+The development and test toolchain does not require Node.js, pnpm, a JavaScript
+test runner, or Python.
 
-```bash
-pnpm --silent quadro move work.json --ids "t_1,c_2" --by "0,0,10" --in-place --preview
-pnpm --silent quadro apply work.json \
-  --operations '[{"ids":["t_1","c_2"],"by":[0,0,10]},{"ids":["t_3"],"by":[10,0,0]}]' \
-  --in-place --preview
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo install ferridriver-cli --version 0.9.0 --locked
+ferridriver install chromium firefox webkit
 ```
 
-The detached process survives the shell that launched it, automatically opens the browser, and keeps serving the same file. `preview --background`, `preview --status`, and `preview --stop` remain available for view-only requests, recovery, and cleanup:
+## 4.3 Build the Browser Package
 
-```bash
-pnpm --silent quadro preview work.json --background
-pnpm --silent quadro preview --status
-pnpm --silent quadro preview --stop
+Run from the repository root:
+
+```sh
+cargo run --locked --manifest-path rust/xtask/Cargo.toml -- build
 ```
 
-The preview is read-only and bound to `127.0.0.1`: the browser never writes back, and the CLI remains the only writer. It preserves the camera and still-valid selection when the file changes. Reusing a preview avoids another Vite startup.
+The build writes the self-contained static package to:
 
-## Project structure
-
-```
-src/
-  components/
-    Scene.tsx        # 3D canvas, camera, grid, zoom
-    Tube.tsx         # straight & curved tubes
-    Connector.tsx    # joints + direction arrows to add tubes
-    Corner.tsx       # 45° corner piece
-    Panel.tsx        # panels (solid/glass/net/climb/mirror/rainbow/trampoline)
-    Slide.tsx        # slide
-    Bridge.tsx       # sagging plank bridge
-    MoveControls.tsx # multi-selection transform controls
-    MarqueeSelectionController.tsx # mouse/touch box selection
-    TransformPreview.tsx # non-destructive drag previews
-    LivePreviewBridge.tsx # read-only file preview client
-    Toolbar.tsx      # left toolbar (color, length, edit, file)
-    PartsList.tsx    # live parts list (click to highlight)
-    FileSync.tsx     # File System Access auto-save
-  store/designStore.tsx   # state (Context + useReducer)
-  utils/
-    types.ts         # types, geometry helpers
-    qdfParser.ts     # .qdf import / export
-    designOperations.ts # selection movement closure + translation
-  i18n.tsx           # zh/en translations + language provider
-scripts/
-  quadro.ts          # file-based CLI
-  quadro-runner.mjs  # fast cached Node entry used by the Agent
-  previewPlugin.ts   # Vite file watcher + read-only preview endpoints
-  previewProcess.ts  # detached preview lifecycle, status, and stop controls
-e2e/
-  designer.spec.ts   # Playwright pointer, touch, camera, snap, and history tests
-playwright.config.ts
+```text
+rust/quadro-web/dist/
 ```
 
-## About the QDF format
+The package contains the HTML entry point, the generated JavaScript loader, the
+WebAssembly module, its loader snippets, and the favicon.
 
-`.qdf` is QUADRO's plain-text design format (`tube2{…}`, `connector3{…}`, `material3{…}`).
-See [`A0128.qdf`](A0128.qdf) for a sample (a Climbing Pyramid). QDF export is standard-only,
-so curved tubes, panels, slides and bridges are dropped — use **Export JSON** to keep everything.
+## 4.4 Run Locally
 
-## License
+Serve the built package over loopback HTTP with the Rust test/serve binary:
 
-[MIT](LICENSE). QUADRO is a trademark of its respective owner; this is an unofficial,
-community-built tool, not affiliated with the QUADRO brand.
+```sh
+cargo run --locked --manifest-path rust/quadro-ui-tests/Cargo.toml -- serve
+```
+
+Open the printed URL in a browser. The static package should be served over
+HTTP rather than opened directly with `file://`, because browsers restrict
+WebAssembly module loading from local files.
+
+## 4.5 Use the CLI
+
+Inspect a design:
+
+```sh
+cargo run --locked --manifest-path rust/quadro-cli/Cargo.toml -- \
+  inspect tests/ui/fixtures/a0128.qdf --brief
+```
+
+Move a selected set to a new working file:
+
+```sh
+cargo run --locked --manifest-path rust/quadro-cli/Cargo.toml -- \
+  move design.json --ids "t_1,c_2" --by "10,0,0" --out work.json
+```
+
+The CLI supports `inspect`, `move`, `add-tube`, `delete`,
+`delete-connectors`, and `apply`. Mutation commands can emit JSON on stdout,
+write to `--out`, or update Design JSON with `--in-place`.
+
+## 4.6 Release Artifacts
+
+Pushing a tag in the form `v<workspace-version>` runs the complete verification
+pipeline and publishes a GitHub Release:
+
+- one platform-independent browser package:
+  `quadro-web-v<version>.tar.gz`;
+- native CLI packages for Linux x86_64, Linux ARM64, Windows x86_64, macOS
+  x86_64, and macOS Apple Silicon;
+- `SHA256SUMS.txt`.
+
+The tag must match `workspace.package.version` in `rust/Cargo.toml`.
+
+# 5. Testing and CI
+
+## 5.1 Local verification
+
+The complete verification entry is:
+
+```sh
+cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test
+```
+
+It performs:
+
+- formatting checks for every Rust crate;
+- native and WASM Clippy with warnings denied;
+- Rust unit and integration tests;
+- 3,779 core cases and 258 domain cases;
+- a fresh browser package build;
+- Chromium, Firefox, and WebKit browser suites;
+- selection, group movement, keyboard, touch, file operations, persistence,
+  exports, accessibility, responsive layout, and visual comparisons;
+- WebGL2 fallback verification.
+
+## 5.2 Continuous integration
+
+Every branch push and pull request runs:
+
+- formatting, native and WASM Clippy, and `cargo audit` against the workspace
+  lockfile;
+- native unit and integration tests on Linux, Windows, and macOS;
+- the complete functional browser matrix on Windows.
+
+Hosted runners use software rendering, so their pixels do not match the fixed
+hardware-rendered reference screenshots. The full `test` entry therefore keeps
+the visual comparison as a local or GPU-backed gate. CI runs
+`test-functional`, which still covers visible controls, pointer and touch
+input, reducer integration, persistence, exports, WebGL2 fallback, connector
+visual state, and all three browser engines.
+
+The release workflow reuses the same verification before building and publishing
+platform artifacts.
+
+# 6. Known Verification Boundary
+
+Desktop Chromium, Firefox, and WebKit are automated. iOS Safari and behavior on
+physical Android devices require real-device verification. GPU drivers and
+browser versions can also produce small rasterization differences in visual
+comparison.
+
+# 7. Contributing
+
+Changes should keep the dependency direction described above, use the single
+workspace version, and add tests at the layer that owns the behavior. UI changes
+should add or update browser assertions and visual coverage rather than relying
+on screenshots alone.
+
+Run the complete local verification before opening a pull request.
+
+# 8. License
+
+MIT. See [LICENSE](./LICENSE).

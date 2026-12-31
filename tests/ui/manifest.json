@@ -1,0 +1,209 @@
+{
+  "schema": "quadro-ui-parity@1",
+  "storageKey": "quadro-autosave",
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "fixtures": {
+    "empty": {
+      "kind": "empty"
+    },
+    "a0128": {
+      "kind": "saved-json",
+      "path": "tests/ui/baseline/desktop-a0128.state.json"
+    },
+    "rich": {
+      "kind": "json",
+      "path": "tests/ui/fixtures/rich.json"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "desktop-empty",
+      "viewport": "desktop",
+      "fixture": "empty",
+      "file": "desktop-empty.png",
+      "threshold": 0.02,
+      "maxMismatchPercent": 0.95,
+      "regions": {
+        "left": [0, 0, 224, 900],
+        "center": [224, 0, 1216, 900],
+        "right": [1216, 0, 1440, 900]
+      },
+      "regionMismatchMaximums": {
+        "left": 4.25,
+        "center": 0.25,
+        "right": 0.95
+      },
+      "expected": {
+        "titleContains": "QUADRO",
+        "buttonCount": 20,
+        "minimumA11yInteractiveCount": 20,
+        "counts": {
+          "tubes": 0,
+          "connectors": 1,
+          "panels": 0,
+          "slides": 0,
+          "corners": 0,
+          "bridges": 0
+        }
+      }
+    },
+    {
+      "id": "mobile-empty",
+      "viewport": "mobile",
+      "fixture": "empty",
+      "file": "mobile-empty.png",
+      "threshold": 0.02,
+      "maxMismatchPercent": 2.65,
+      "regions": {
+        "canvas": [0, 0, 390, 430],
+        "controls": [0, 430, 390, 844]
+      },
+      "regionMismatchMaximums": {
+        "canvas": 0.45,
+        "controls": 5
+      },
+      "expected": {
+        "titleContains": "QUADRO",
+        "buttonCount": 20,
+        "minimumA11yInteractiveCount": 20,
+        "counts": {
+          "tubes": 0,
+          "connectors": 1,
+          "panels": 0,
+          "slides": 0,
+          "corners": 0,
+          "bridges": 0
+        }
+      }
+    },
+    {
+      "id": "desktop-a0128",
+      "viewport": "desktop",
+      "fixture": "a0128",
+      "file": "desktop-a0128.png",
+      "threshold": 0.02,
+      "maxMismatchPercent": 2.2,
+      "regions": {
+        "left": [0, 0, 224, 900],
+        "center": [224, 0, 1216, 900],
+        "right": [1216, 0, 1440, 900]
+      },
+      "regionMismatchMaximums": {
+        "left": 4.25,
+        "center": 1.4,
+        "right": 3.25
+      },
+      "expected": {
+        "titleContains": "QUADRO",
+        "buttonCount": 20,
+        "minimumA11yInteractiveCount": 20,
+        "counts": {
+          "tubes": 63,
+          "connectors": 38,
+          "panels": 0,
+          "slides": 0,
+          "corners": 0,
+          "bridges": 0
+        }
+      }
+    },
+    {
+      "id": "mobile-a0128",
+      "viewport": "mobile",
+      "fixture": "a0128",
+      "file": "mobile-a0128.png",
+      "threshold": 0.02,
+      "maxMismatchPercent": 4.95,
+      "regions": {
+        "canvas": [0, 0, 390, 430],
+        "controls": [0, 430, 390, 844]
+      },
+      "regionMismatchMaximums": {
+        "canvas": 4.5,
+        "controls": 5
+      },
+      "expected": {
+        "titleContains": "QUADRO",
+        "buttonCount": 20,
+        "minimumA11yInteractiveCount": 20,
+        "counts": {
+          "tubes": 63,
+          "connectors": 38,
+          "panels": 0,
+          "slides": 0,
+          "corners": 0,
+          "bridges": 0
+        }
+      }
+    },
+    {
+      "id": "desktop-rich",
+      "viewport": "desktop",
+      "fixture": "rich",
+      "file": "desktop-rich.png",
+      "threshold": 0.02,
+      "maxMismatchPercent": 1.65,
+      "regions": {
+        "left": [0, 0, 224, 900],
+        "center": [224, 0, 1216, 900],
+        "right": [1216, 0, 1440, 900]
+      },
+      "regionMismatchMaximums": {
+        "left": 4.25,
+        "center": 0.72,
+        "right": 2.8
+      },
+      "expected": {
+        "titleContains": "QUADRO",
+        "buttonCount": 20,
+        "minimumA11yInteractiveCount": 20,
+        "counts": {
+          "tubes": 6,
+          "connectors": 7,
+          "panels": 1,
+          "slides": 1,
+          "corners": 1,
+          "bridges": 1
+        }
+      }
+    },
+    {
+      "id": "mobile-rich",
+      "viewport": "mobile",
+      "fixture": "rich",
+      "file": "mobile-rich.png",
+      "threshold": 0.02,
+      "maxMismatchPercent": 3.2,
+      "regions": {
+        "canvas": [0, 0, 390, 430],
+        "controls": [0, 430, 390, 844]
+      },
+      "regionMismatchMaximums": {
+        "canvas": 1.25,
+        "controls": 5
+      },
+      "expected": {
+        "titleContains": "QUADRO",
+        "buttonCount": 20,
+        "minimumA11yInteractiveCount": 20,
+        "counts": {
+          "tubes": 6,
+          "connectors": 7,
+          "panels": 1,
+          "slides": 1,
+          "corners": 1,
+          "bridges": 1
+        }
+      }
+    }
+  ]
+}

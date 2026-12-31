@@ -1,0 +1,6 @@
+actual/
+actual-rust/
+actual-rust-*.png
+rust-*.png
+rust-selected.png
+baseline/report.json
