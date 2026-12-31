@@ -15,8 +15,8 @@ fn run() -> Result<(), String> {
     let command = env::args().nth(1);
     match command.as_deref() {
         Some("build") => build(),
-        Some("test") => test("all"),
-        Some("test-functional") => test("functional"),
+        Some("test") => test(),
+        Some("test-functional") => test_functional(),
         Some("help") | Some("-h") | Some("--help") | None => {
             println!(
                 "Usage: cargo run --manifest-path ../xtask/Cargo.toml -- <build|test|test-functional>"
@@ -87,7 +87,7 @@ fn build() -> Result<(), String> {
     Ok(())
 }
 
-fn test(browser_suite: &str) -> Result<(), String> {
+fn test() -> Result<(), String> {
     for crate_name in [
         "quadro-core",
         "quadro-domain",
@@ -185,6 +185,10 @@ fn test(browser_suite: &str) -> Result<(), String> {
             "--lib",
         ],
     )?;
+    test_functional()
+}
+
+fn test_functional() -> Result<(), String> {
     build()?;
     run_process(
         "cargo",
@@ -194,7 +198,7 @@ fn test(browser_suite: &str) -> Result<(), String> {
             "--manifest-path",
             "quadro-ui-tests/Cargo.toml",
             "--",
-            browser_suite,
+            "functional",
         ],
     )?;
     Ok(())
