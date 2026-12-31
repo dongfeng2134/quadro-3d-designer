@@ -78,33 +78,23 @@ identity.
 
 ## Capture and compare
 
-Serve `rust/quadro-web/dist/` on a local HTTP origin, or use the all-in-one
-runner which builds and serves it automatically:
+Serve `rust/quadro-web/dist/` with the Rust runner, or use the all-in-one
+command which builds, serves and tests it:
 
 ```sh
-pnpm test:rust-ui
+cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-Run the comparison directly against an existing server:
+Run only the Rust browser parity suite (the binary starts its own Rust static
+server):
 
 ```sh
-node scripts/ui/ui-parity.mjs compare \
-  --url http://127.0.0.1:8000 \
-  --baseline tests/ui/baseline \
-  --out tests/ui/actual-rust
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- parity
 ```
 
-For a new diagnostic capture:
-
-```sh
-node scripts/ui/ui-parity.mjs capture \
-  --url http://127.0.0.1:8000 \
-  --out tests/ui/actual-rust
-```
-
-The parity script launches Playwright Chromium in the new headless mode so it
-uses the same WebGPU path as the committed captures. Legacy headless shell
-falls back to WebGL and changes grid edge coverage.
+The Rust runner launches Chromium through `ferridriver` in the new headless
+mode so it uses the same WebGPU path as the committed captures. Its image
+comparison and region accounting are also implemented in Rust.
 
 Use `--scenario desktop-a0128` to restrict a run. The harness writes:
 
@@ -168,10 +158,10 @@ The Rust/WASM shell exposes:
 - `window.__QUADRO_PUSH_ACTION__`: queues the same reducer action that the
   corresponding toolbar control dispatches.
 
-Run the authoritative visible-click matrix against the static Rust package:
+Run the authoritative visible-click matrix:
 
 ```sh
-node scripts/ui/rust-ui-clicks.mjs http://127.0.0.1:8000
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- visible
 ```
 
 This suite converts egui control rectangles to on-screen CSS coordinates,
@@ -192,13 +182,13 @@ The all-in-one regression entry builds the package, starts an ephemeral static
 server and runs every suite below sequentially:
 
 ```sh
-pnpm test:rust-ui
+cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-Run the reducer integration regression against the static Rust package:
+Run the reducer integration regression:
 
 ```sh
-node scripts/ui/rust-operations.mjs http://127.0.0.1:8000
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- operations
 ```
 
 It starts from visible canvas clicks, then uses direct actions for several
@@ -209,17 +199,27 @@ state-transition coverage, not proof that a visible control is clickable;
 Run the additional regression gaps:
 
 ```sh
-node scripts/ui/rust-regressions.mjs http://127.0.0.1:8000
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- regressions
 ```
 
 It covers Delete/Backspace/Undo/Redo/Escape, malformed import errors and state
 preservation, real QDF import, reload persistence, full-fidelity JSON and QDF
 exports, language switching, and the functional accessibility mirror.
 
+Run connector hover/arrow behavior and diagnostic crops:
+
+```sh
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- connector-visual
+```
+
+It checks top-connector hover highlighting, all direction arrows, arrow hover
+scaling, closing/reopening, and the bottom-to-top selection-anchor switch with
+a five-pixel pointer jitter.
+
 Run the marquee/gizmo/camera interaction regression:
 
 ```sh
-node scripts/ui/rust-interactions.mjs http://127.0.0.1:8000
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- interactions
 ```
 
 It performs a real left-drag marquee, verifies that a zero-displacement gizmo
@@ -229,10 +229,10 @@ right-drag, and verifies hover, Shift-click selection, panel-plane picking,
 contextual material edits, parts-list highlighting, autosave debounce and
 full-fidelity unknown-field persistence.
 
-Run the touch regression:
+Run the native-CDP touch regression:
 
 ```sh
-node scripts/ui/rust-touch.mjs http://127.0.0.1:8000
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- touch
 ```
 
 This uses a touch-enabled Chromium context at DPR 3. It enters the explicit
@@ -242,11 +242,11 @@ six-object selection and drags the gizmo with touch input.
 Run the rendering and cross-engine smoke checks:
 
 ```sh
-node scripts/ui/rust-webgl.mjs http://127.0.0.1:8000
-node scripts/ui/rust-browsers.mjs http://127.0.0.1:8000
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- webgl
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- browsers
 ```
 
 The WebGL check launches Chromium with WebGPU disabled. The browser smoke
-starts the static package in Chromium, Firefox and Playwright WebKit, waits
+starts the static package in Chromium, Firefox and WebKit, waits
 for the Rust test state and performs a real visible-canvas click. Desktop
 WebKit is not an iOS Safari hardware result.

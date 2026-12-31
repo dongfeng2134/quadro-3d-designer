@@ -13,12 +13,11 @@
 ## Verification
 
 ```sh
-pnpm test:rust
-pnpm test:rust-ui
+cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-`pnpm test:rust-ui` builds the package, starts a self-contained static server
-and runs every Playwright UI suite sequentially.
+The command builds the package, starts a self-contained Rust HTTP server and
+runs every browser suite through `ferridriver`.
 
 ## Current Evidence
 
@@ -26,9 +25,9 @@ and runs every Playwright UI suite sequentially.
   for cross-platform libm versus browser Math; strings, objects, ordering and
   control flow remain exact).
 - 258 domain recorded cases pass in Rust.
-- Real-browser regressions cover visible controls, operations, keyboard,
-  persistence, exports, accessibility, touch, WebGL2 fallback and
-  Chromium/Firefox/WebKit.
+- Pure-Rust real-browser regressions cover visible controls, operations,
+  keyboard, persistence, exports, accessibility, native CDP touch, WebGL2
+  fallback and Chromium/Firefox/WebKit.
 - Six fixed visual scenarios remain guarded by the reviewed mismatch budgets
   in `tests/ui/manifest.json`.
 

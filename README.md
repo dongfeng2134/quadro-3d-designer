@@ -25,8 +25,7 @@ rust/
   quadro-web/      egui UI, custom wgpu/WGSL viewport and WASM entry
   quadro-cli/      inspect, move, add, delete and atomic apply commands
   xtask/           deterministic static browser package builder
-scripts/
-  ui/              real-browser functional and visual regression suites
+  quadro-ui-tests/ pure-Rust browser automation, assertions and image diff
 tests/ui/
   baseline/        fixed reference screenshots and expected state
   fixtures/        QDF and rich-design test fixtures
@@ -38,30 +37,27 @@ React/TypeScript/Three.js implementation is not present in this branch.
 
 ## Build
 
-Prerequisites: Rust with `wasm32-unknown-unknown`, Node/pnpm, Python with
-Pillow, and `wasm-bindgen-cli` 0.2.130.
+Prerequisites: Rust with `wasm32-unknown-unknown`, `wasm-bindgen-cli` 0.2.130,
+and browser binaries for the UI regression. No Node.js, pnpm, JavaScript test
+runner or Python installation is used.
 
 ```sh
-pnpm install
 cargo run --manifest-path rust/xtask/Cargo.toml -- build
-python -m http.server 8000 --directory rust/quadro-web/dist --bind 127.0.0.1
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- serve
 ```
 
-Open `http://127.0.0.1:8000`. The final static package is
+Open the URL printed by the Rust static server. The final static package is
 `rust/quadro-web/dist/`.
 
 ## Tests
 
 ```sh
-pnpm test:rust
-pnpm test:rust-ui
+cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-`pnpm test:rust` runs formatting, WASM clippy and every Rust unit/integration
-test, including all 3,779 core and 258 domain recorded cases.
-
-`pnpm test:rust-ui` builds the package, serves it locally and runs every
-Playwright suite sequentially:
+The `test` command runs formatting, WASM clippy, every Rust unit/integration
+test (including all 3,779 core and 258 domain recorded cases), builds the
+static package, starts a Rust HTTP server and runs every browser suite:
 
 - visible canvas controls, files, creation/editing, parts list, mobile and DPR
 - reducer integration and persisted/read-only behavior
@@ -69,10 +65,12 @@ Playwright suite sequentially:
 - touch, keyboard shortcuts, malformed imports, reload persistence and exports
 - WebGL2 fallback, Chromium/Firefox/WebKit and six screenshot comparisons
 
-Install browser engines once with:
+The browser regression uses `ferridriver` directly from Rust. If browser
+binaries are not already present, install them with the Rust ferridriver CLI:
 
 ```sh
-pnpm exec playwright install chromium firefox webkit
+cargo install ferridriver-cli
+ferridriver install chromium firefox webkit
 ```
 
 ## CLI

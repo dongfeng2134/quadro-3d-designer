@@ -25,7 +25,7 @@ rust/
   quadro-web/      egui UI、wgpu/WGSL 视口和 WASM 入口
   quadro-cli/      检查、移动、新增、删除和原子 apply 命令
   xtask/           静态浏览器包构建器
-scripts/ui/        真实浏览器功能与视觉回归
+  quadro-ui-tests/ 纯 Rust 真实浏览器自动化、断言和图片比较
 tests/ui/          固定参考截图、状态和 QDF/rich 测试数据
 ```
 
@@ -34,28 +34,26 @@ tests/ui/          固定参考截图、状态和 QDF/rich 测试数据
 
 ## 构建
 
-依赖：带 `wasm32-unknown-unknown` 的 Rust、Node/pnpm、带 Pillow 的 Python，
-以及 0.2.130 版 `wasm-bindgen-cli`。
+依赖：带 `wasm32-unknown-unknown` 的 Rust、0.2.130 版 `wasm-bindgen-cli`
+以及 UI 回归需要的浏览器二进制。不需要 Node.js、pnpm、JavaScript 测试运行器
+或 Python。
 
 ```sh
-pnpm install
 cargo run --manifest-path rust/xtask/Cargo.toml -- build
-python -m http.server 8000 --directory rust/quadro-web/dist --bind 127.0.0.1
+cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- serve
 ```
 
-打开 `http://127.0.0.1:8000`。最终静态交付物位于 `rust/quadro-web/dist/`。
+打开 Rust 静态服务打印的地址。最终静态交付物位于 `rust/quadro-web/dist/`。
 
 ## 测试
 
 ```sh
-pnpm test:rust
-pnpm test:rust-ui
+cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-`pnpm test:rust` 执行格式检查、WASM clippy 和全部 Rust 单元/集成测试，包括
-core 的 3,779 条及 domain 的 258 条记录用例。
-
-`pnpm test:rust-ui` 会构建静态包、启动本地服务并依次执行真实浏览器回归：
+`test` 命令执行格式检查、WASM clippy、全部 Rust 单元/集成测试（含 core 的
+3,779 条及 domain 的 258 条记录用例），随后构建静态包、启动 Rust HTTP 服务并
+依次执行全部浏览器回归：
 
 - 可见画布控件、文件流、创建/编辑、零件清单、移动端和 DPR
 - reducer 集成、持久化和只读预览
@@ -63,10 +61,12 @@ core 的 3,779 条及 domain 的 258 条记录用例。
 - 触控、键盘快捷键、错误导入、刷新恢复和导出内容
 - WebGL2 回退、Chromium/Firefox/WebKit 和六个视觉场景
 
-浏览器引擎首次安装：
+浏览器回归完全通过 Rust 的 `ferridriver` 执行。若机器尚无浏览器二进制，可用
+Rust CLI 安装：
 
 ```sh
-pnpm exec playwright install chromium firefox webkit
+cargo install ferridriver-cli
+ferridriver install chromium firefox webkit
 ```
 
 ## CLI

@@ -234,7 +234,7 @@ green; no visual budget or behavior oracle is weakened.
 
 ## ADR-015: Keep only Rust product and self-contained regression code
 
-Status: accepted (2026-12-31)
+Status: superseded by ADR-016 (2026-12-31)
 
 Context: The `Rust` branch is the standalone product branch. Keeping the
 React/TypeScript/Three.js application, Vite tooling, rust-anything N-API/wire
@@ -251,4 +251,24 @@ Consequences: `master` remains the historical source/reference branch.
 This branch builds and tests without it. Rust tests cover unit, recorded-case
 and real-browser behavior; fixed baselines are regression data rather than
 runtime code.
+
+## ADR-016: Remove Node, JavaScript and Python from the toolchain
+
+Status: accepted (2026-12-31)
+
+Context: ADR-015 still required pnpm, esbuild, Playwright and Python/Pillow for
+packaging and browser regression. That left non-Rust development dependencies
+even though the delivered product itself was Rust/WASM.
+
+Decision: Deliver the wasm-bindgen loader without JS minification. Run browser
+automation from the pure-Rust `quadro-ui-tests` crate using `ferridriver` for
+Chromium/Firefox/WebKit, `chromiumoxide` for native CDP touch sequences, and
+the Rust `image` crate for screenshot comparison. Use Rust `xtask test` as the
+only full verification entry.
+
+Consequences: The repository has no `package.json`, lockfile, Node modules,
+JavaScript test files or Python scripts. The raw JS loader is about 80 KB
+larger than the minified copy, which does not affect the Rust product runtime.
+Browser binaries are external test prerequisites and can be managed through
+the Rust ferridriver tooling.
 

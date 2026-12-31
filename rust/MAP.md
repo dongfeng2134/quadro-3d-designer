@@ -14,8 +14,8 @@ contains no runnable React/TypeScript/Three.js/Vite implementation.
 | Shared browser/CLI domain facade | complete | `rust/quadro-engine/` |
 | egui UI, browser APIs, wgpu/WGSL viewport | complete | `rust/quadro-web/` |
 | File-operation CLI and Agent interface | complete | `rust/quadro-cli/` |
-| Static package builder | complete | `rust/xtask/` |
-| Rust and real-browser regression | complete | `scripts/ui/`, `tests/ui/` |
+| Static package builder and test entry | complete | `rust/xtask/` |
+| Pure-Rust browser regression | complete | `rust/quadro-ui-tests/`, `tests/ui/` |
 
 ## Test Evidence
 
@@ -31,12 +31,12 @@ contains no runnable React/TypeScript/Three.js/Vite implementation.
 ## Verification Entry
 
 ```sh
-pnpm test:rust
-pnpm test:rust-ui
+cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-The second command rebuilds `rust/quadro-web/dist/` and starts an ephemeral
-static server. No Vite or reference application is required.
+The command runs every Rust check, rebuilds `rust/quadro-web/dist/`, starts an
+ephemeral Rust HTTP server and runs every browser suite. No Node, pnpm,
+Python, Vite or reference application is required.
 
 ## Boundaries
 

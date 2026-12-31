@@ -11,28 +11,25 @@ file formats and geometry come from `quadro-core`.
 
 ```powershell
 rustup target add wasm32-unknown-unknown
-pnpm install
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 cargo run --manifest-path ../xtask/Cargo.toml -- build
 ```
 
 The static package is written to `dist/`. Serve it over HTTP for WebAssembly
-module loading:
+module loading with the Rust test/serve binary:
 
 ```powershell
-python -m http.server 8000 --directory dist --bind 127.0.0.1
+cargo run --manifest-path ../quadro-ui-tests/Cargo.toml -- serve
 ```
 
-Open `http://127.0.0.1:8000/`.
+Open the URL printed by the command.
 
 ## Verify
 
 ```powershell
-cargo test --lib
-cargo clippy --target wasm32-unknown-unknown --all-targets -- -D warnings
+cargo run --manifest-path ../xtask/Cargo.toml -- test
 ```
 
-From the repository root, run the static-browser suites described in
-`tests/ui/README.md` against the server. `rust-browsers.mjs` checks Chromium,
-Firefox and Playwright WebKit; `rust-webgl.mjs` forces the WebGL2 path by
-disabling WebGPU.
+This runs WASM clippy, Rust unit/integration tests, the browser package build,
+and the pure-Rust browser suites. `browsers` covers Chromium, Firefox and
+WebKit; `webgl` forces the WebGL2 path by disabling WebGPU.
