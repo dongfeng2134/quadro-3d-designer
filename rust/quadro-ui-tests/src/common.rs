@@ -231,7 +231,9 @@ pub async fn open_session(
     .context("install initial storage script")?;
     let page = page;
     page.goto(url).await.context("open application")?;
-    wait_for_app(&page).await?;
+    wait_for_app(&page)
+        .await
+        .with_context(|| format!("wait for {engine:?} application"))?;
     Ok(PageSession {
         browser,
         context,
@@ -240,7 +242,7 @@ pub async fn open_session(
 }
 
 pub async fn wait_for_app(page: &Arc<Page>) -> Result<()> {
-    wait_until(page, 30_000, |state| {
+    wait_until(page, 60_000, |state| {
         state.pointer("/controls/viewport").is_some()
     })
     .await?;

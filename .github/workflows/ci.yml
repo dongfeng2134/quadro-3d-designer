@@ -137,7 +137,7 @@ jobs:
           rustup toolchain install "${{ env.RUST_TOOLCHAIN }}" --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
           rustup default "${{ env.RUST_TOOLCHAIN }}"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -171,4 +171,14 @@ jobs:
 
       - name: Run browser behavior matrix
         run: cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test-functional
+
+      - name: Save Cargo cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ github.workspace }}/rust/target
+          key: ${{ runner.os }}-cargo-browser-${{ hashFiles('rust/Cargo.lock', 'rust/**/Cargo.toml') }}
 
