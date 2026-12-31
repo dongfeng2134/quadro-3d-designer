@@ -91,10 +91,10 @@ jobs:
           - os: windows-2022
             target: x86_64-pc-windows-msvc
             executable: quadro.exe
-          - os: macos-15-intel
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             executable: quadro
-          - os: macos-15-intel
+          - os: macos-26-intel
             target: aarch64-apple-darwin
             executable: quadro
     steps:
