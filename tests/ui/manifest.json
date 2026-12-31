@@ -16,8 +16,8 @@
       "kind": "empty"
     },
     "a0128": {
-      "kind": "qdf",
-      "path": "A0128.qdf"
+      "kind": "saved-json",
+      "path": "tests/ui/baseline/desktop-a0128.state.json"
     },
     "rich": {
       "kind": "json",

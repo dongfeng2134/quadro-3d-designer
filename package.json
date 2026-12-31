@@ -1,47 +1,18 @@
 {
-  "name": "260222_quadro_designer",
+  "name": "quadro-3d-designer-rust",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview",
-    "quadro": "node scripts/quadro-runner.mjs",
-    "test": "tsx --test scripts/designOperations.test.ts scripts/marqueeSelection.test.ts scripts/domainAdapter.test.ts",
-    "bundle:domain-adapter": "esbuild migration/domainAdapter.ts --bundle --platform=node --format=esm --target=node24 --outfile=migration/domainAdapter.mjs",
-    "test:e2e": "playwright test",
     "build:rust-web": "cargo run --manifest-path rust/xtask/Cargo.toml -- build",
-    "test:rust-web": "cargo test --manifest-path rust/quadro-web/Cargo.toml --lib",
+    "test": "pnpm test:rust && pnpm test:rust-ui",
+    "test:rust": "node scripts/test-rust.mjs",
+    "test:rust-ui": "node scripts/ui/run-rust-ui.mjs",
     "test:rust-ui-clicks": "node scripts/ui/rust-ui-clicks.mjs",
     "cli:rust": "cargo run --manifest-path rust/quadro-cli/Cargo.toml --"
   },
-  "dependencies": {
-    "@react-three/drei": "^10.7.7",
-    "@react-three/fiber": "^9.5.0",
-    "@tailwindcss/vite": "^4.2.0",
-    "@types/three": "^0.183.1",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "tailwindcss": "^4.2.0",
-    "three": "^0.183.1"
-  },
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
     "@playwright/test": "^1.66.1",
-    "@types/node": "^24.10.1",
-    "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^5.1.1",
-    "esbuild": "^0.28.2",
-    "eslint": "^9.39.1",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
-    "tsx": "^4.23.16",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.48.0",
-    "vite": "^7.3.1"
+    "esbuild": "^0.28.2"
   }
 }

@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-quadro-core = { path = "../quadro-core", default-features = false }
+quadro-core = { path = "../quadro-core" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 
 [dev-dependencies]

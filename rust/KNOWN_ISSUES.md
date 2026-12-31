@@ -1,9 +1,10 @@
 # Unresolved / TODO
 
-## 45° corner "Flip Direction" still wrong (2026-06-14)
+## 45° corner "Flip Direction" remains specification-deferred (2026-06-14)
 
-The `FLIP_CORNER` action in `src/store/designStore.tsx` does not yet match the
-user's intent.
+The `FLIP_CORNER` action in `rust/quadro-domain/src/port.rs` preserves the
+captured baseline behavior, which does not yet match the user's intended
+result.
 
 **User intent (their words):** flipping should flip *the 45° joint*, NOT the
 diagonal tube. "你相当于翻转了斜边管子的两端了" — the current behavior is
@@ -15,7 +16,7 @@ the P-end to the F-end; intermediate point S moves. BUT the current
 implementation (which translates the tube toward P by the stub length and moves
 the stub to the far end) still reads as "flipping the tube" to the user.
 
-**Current model:** `Corner { jointPos, socketPos, dir, flip }`. A corner is the
+**Current model:** `Corner { joint_pos, socket_pos, dir, flip }`. A corner is the
 8.28cm = (√2−1)/2·span stub from joint→socket; the diagonal tube attaches at the
 socket. `FLIP_CORNER` currently relocates the attached tube + stub (see the
 near↔far branch). The user says this is not it.

@@ -2,7 +2,7 @@
 
 ## ADR-001: Use the pushed TypeScript application as the behavior oracle
 
-Status: accepted (2026-12-29)
+Status: superseded by ADR-015 (2026-12-31)
 
 Context: The current TypeScript application is the only complete implementation
 of QUADRO's browser behavior, QDF handling, and UI.
@@ -72,7 +72,7 @@ recorded known difference and user approval.
 
 ## ADR-006: Use scaffold bindings for port verification
 
-Status: accepted (2026-12-29)
+Status: superseded by ADR-015 (2026-12-31)
 
 Context: The Rust browser application is not wired until the pure core and
 renderer exist.
@@ -101,7 +101,7 @@ noise.
 
 ## ADR-008: Keep live preview as development tooling
 
-Status: accepted (2026-12-30)
+Status: superseded by ADR-015 (2026-12-31)
 
 Context: The product delivery must remain a static browser frontend with no
 local desktop client or product-local service.
@@ -150,7 +150,7 @@ source of truth.
 
 ## ADR-011: Use rust-anything as a unit oracle, not a whole-app lift gate
 
-Status: accepted (2026-12-30)
+Status: superseded by ADR-015 (2026-12-31)
 
 Context: The repository intentionally keeps the published React/Three/Vite
 oracle and development-preview code. rust-anything's repository-wide
@@ -231,4 +231,24 @@ Consequences: `opt-level = "z"` and `wasm-opt -Oz` were measured and rejected
 because they regressed hover latency or HTTP-compressed size. These changes
 must keep the existing browser, visual, Rust unit and rust-anything gates
 green; no visual budget or behavior oracle is weakened.
+
+## ADR-015: Keep only Rust product and self-contained regression code
+
+Status: accepted (2026-12-31)
+
+Context: The `Rust` branch is the standalone product branch. Keeping the
+React/TypeScript/Three.js application, Vite tooling, rust-anything N-API/wire
+scaffolding or executable JS oracle there would leave two parallel product
+architectures and hidden runtime dependencies.
+
+Decision: Remove the legacy application and oracle implementation from this
+branch. Keep frozen `cases.jsonl`, visual baselines and design fixtures as
+test data, but execute recorded cases through direct Rust integration tests.
+Keep Node only for Playwright tests and esbuild packaging; keep no React,
+Three.js, Vite, TypeScript, N-API or generated WASM binding surface.
+
+Consequences: `master` remains the historical source/reference branch.
+This branch builds and tests without it. Rust tests cover unit, recorded-case
+and real-browser behavior; fixed baselines are regression data rather than
+runtime code.
 

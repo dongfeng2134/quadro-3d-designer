@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { cameraFor, project } from './test-math.mjs'
 
 const url = process.argv[2] ?? 'http://127.0.0.1:8000'
 const design = {
@@ -82,23 +82,6 @@ async function clickControl(key) {
   await page.mouse.down()
   await page.mouse.up()
   await page.waitForTimeout(180)
-}
-
-function cameraFor(viewport) {
-  const camera = new PerspectiveCamera(50, viewport.width / viewport.height, 0.1, 2000)
-  camera.position.set(2, 1.5, 2)
-  camera.lookAt(0, 0, 0)
-  camera.updateProjectionMatrix()
-  camera.updateMatrixWorld()
-  return camera
-}
-
-function project(viewport, camera, point) {
-  const projected = new Vector3(point[0] * 0.001, point[1] * 0.001, point[2] * 0.001).project(camera)
-  return {
-    x: viewport.left + (projected.x + 1) * viewport.width / 2,
-    y: viewport.top + (1 - projected.y) * viewport.height / 2,
-  }
 }
 
 function normalized(from, to) {

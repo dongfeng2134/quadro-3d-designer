@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 bytemuck = { version = "1", features = ["derive"] }
 egui = "0.38.1"
 glam = "0.34"
-quadro-core = { path = "../quadro-core", default-features = false }
+quadro-core = { path = "../quadro-core" }
 quadro-engine = { path = "../quadro-engine" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }

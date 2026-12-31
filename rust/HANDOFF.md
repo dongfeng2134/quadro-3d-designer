@@ -1,55 +1,38 @@
-# Rust Migration Handoff
+# Rust Branch Handoff
 
-## Current state
+## Current State
 
-- Branch: `rust-migration`
-- Baseline: `master` at `7b7c6cc`
-- Current state: Rust core, reducer/domain, headless CLI and browser/WASM
-  frontend are implemented. Core and domain `rust-anything` gates pass, CLI
-  integration tests pass, and the browser acceptance suite passes in
-  Chromium, Firefox and WebKit. The visible-click matrix exercises every
-  registered root/contextual control, file flows, parts rows, mobile and
-  DPR 1.25/1.5/2 without hidden DOM activation or injected actions. Connector
-  hover, clicked 3D direction arrows and arrow hover growth/emissive are also
-  compared with reference crops, including micro-jitter clicks and legacy
-  duplicate-ID repair on connectors.
-- The static package is 8.04 MB (WASM 7.95 MB) after removing 3.57 MB of
-  debug names, unused fallback fonts and duplicated loader output. A0128 WASM
-  linear memory is about 14.0 MB and remains stable across hover changes;
-  the original baseline was about 22.0 MB. The six visual mismatch values are
-  unchanged.
-- Fallback rate: the deliverable browser package no longer uses the
-  React/Three runtime; the TypeScript tree remains as the recorded migration
-  oracle and development-preview tooling.
-- Next step: hardware QA in Safari/iOS and on a physical Android GPU before
-  production cutover. Desktop Chromium/Firefox/WebKit and Chromium WebGL2
-  fallback are already exercised.
+- Branch: `Rust`
+- Product runtime: browser-only `eframe`/`egui` + custom `wgpu`/WGSL
+- Rust CLI: `rust/quadro-cli/`
+- Final static package: `rust/quadro-web/dist/`
+- Legacy React/TypeScript/Three.js/Vite product code is removed
+- Rust-anything generated bindings, binary wire, oracle scripts and audit logs
+  are removed; frozen `cases.jsonl` files are replayed by Rust integration tests
 
-## Read next
+## Verification
 
-1. `rust/MAP.md`
-2. `rust/DECISIONS.md`
-3. `rust/RULES.md`
-4. `rust/PORT_MAP.md`
-5. `rust-anything brief rust/quadro-core`
+```sh
+pnpm test:rust
+pnpm test:rust-ui
+```
 
-## Known blockers
+`pnpm test:rust-ui` builds the package, starts a self-contained static server
+and runs every Playwright UI suite sequentially.
 
-- UI parity remains a separate browser regression suite because
-  rust-anything does not compare React DOM/Three.js and egui/wgpu rendering.
-  On the fixed Chromium baseline the six Rust/WASM scenarios currently measure
-  0.71%, 2.33%, 1.75%, 4.22%, 1.29% and 2.74% total mismatch. Screenshot
-  region budgets are regression guards, not pixel identity.
-- The Rust CLI keeps file operations; the live Vite preview remains legacy
-  development tooling because the requested product has no local client or
-  product-local server.
-- The five `src/utils/` exports kept by the first binding are implemented as
-  Rust-native selection/rendering behavior in `quadro-web` and `quadro-cli`.
-- Safari/iOS WebGL/WebGPU behavior and physical Android GPUs still require
-  hardware QA. Playwright WebKit is a desktop engine check, not iOS Safari.
-- Repository-wide `rust-anything obligations . --check` remains at 109
-  informational blockers because it inventories the intentionally retained
-  React/Three/Vite oracle and development preview. No waivers or attestations
-  were written; ADR-011 records why the browser suite, not `app lift`, is the
-  delivery gate.
+## Current Evidence
 
+- 3,779 core recorded cases pass in Rust (numeric results allow at most 8 ULP
+  for cross-platform libm versus browser Math; strings, objects, ordering and
+  control flow remain exact).
+- 258 domain recorded cases pass in Rust.
+- Real-browser regressions cover visible controls, operations, keyboard,
+  persistence, exports, accessibility, touch, WebGL2 fallback and
+  Chromium/Firefox/WebKit.
+- Six fixed visual scenarios remain guarded by the reviewed mismatch budgets
+  in `tests/ui/manifest.json`.
+
+## Remaining External Validation
+
+- iOS Safari and physical Android GPU behavior still require hardware QA.
+- The deferred 45° corner flip specification remains in `KNOWN_ISSUES.md`.

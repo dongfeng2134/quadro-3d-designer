@@ -1,8 +1,7 @@
-//! Rust port of `src/utils/`.
+//! Geometry, QDF, selection and snapping primitives.
 //!
-//! This module is compared with the baseline TypeScript behavior by
-//! `rust-anything`. The functions intentionally keep the original's accepted
-//! JSON shapes and error classes.
+//! The functions accept JavaScript-shaped JSON values and preserve the numeric
+//! and error semantics exercised by the frozen recorded cases.
 
 #![forbid(unsafe_code)]
 
@@ -681,7 +680,7 @@ fn tube_points_for_id<'a>(
     tube_selection_points(tube)
 }
 
-/// Port of `hasObject` (`src/utils/designOperations.ts:264`).
+/// Tests whether the design contains an object with `id`.
 pub fn has_object(design: Value, id: String) -> Result<bool, String> {
     for collection_name in [
         "tubes",
@@ -700,7 +699,7 @@ pub fn has_object(design: Value, id: String) -> Result<bool, String> {
     Ok(false)
 }
 
-/// Port of `getSelectionCandidates` (`src/utils/designOperations.ts:311`).
+/// Returns selection point candidates for every supported design object.
 pub fn get_selection_candidates(design: Value) -> Result<Vec<Value>, String> {
     let tubes_value = collection(&design, "tubes")?;
     let connectors = collection(&design, "connectors")?;
@@ -817,7 +816,7 @@ pub fn get_selection_candidates(design: Value) -> Result<Vec<Value>, String> {
     Ok(candidates)
 }
 
-/// Port of `snapTranslationDelta` (`src/utils/designOperations.ts:338`).
+/// Applies grid snapping to a three-dimensional translation.
 pub fn snap_translation_delta(
     delta: Value,
     free: Option<bool>,
@@ -853,7 +852,7 @@ pub fn snap_translation_delta(
     ))
 }
 
-/// Port of `rectsIntersect` (`src/utils/marqueeSelection.ts:50`).
+/// Tests whether two screen-space rectangles intersect.
 pub fn rects_intersect(a: Value, b: Value) -> Result<bool, String> {
     let property = |rect: &Value, key: &str| -> Result<f64, String> {
         match rect {
@@ -897,7 +896,7 @@ fn utf16_index_of_char(input: &str, needle: char) -> Option<usize> {
     input.encode_utf16().position(|unit| unit == target)
 }
 
-/// Port of `parseQDF` (`src/utils/qdfParser.ts:29`).
+/// Parses supported QUADRO QDF objects into a design.
 pub fn parse_qdf(text: String) -> Result<Value, String> {
     let mut tubes = Vec::new();
     let mut connectors = Vec::new();
@@ -1093,24 +1092,24 @@ fn export_qdf(design: Value) -> Result<(String, i64), String> {
     Ok((lines.join("\n"), skipped))
 }
 
-/// Port of `designToQDFResult` (`src/utils/qdfParser.ts:110`).
+/// Serializes supported design objects to QDF and reports omitted objects.
 pub fn design_to_qdf_result(design: Value) -> Result<Value, String> {
     let (text, skipped) = export_qdf(design)?;
     Ok(json!({ "text": text, "skipped": skipped }))
 }
 
-/// Port of `designToQDF` (`src/utils/qdfParser.ts:131`).
+/// Serializes supported design objects to QDF text.
 pub fn design_to_qdf(design: Value) -> Result<String, String> {
     export_qdf(design).map(|(text, _)| text)
 }
 
-/// Port of `computeTubeEndpoint` (`src/utils/types.ts:104`).
+/// Computes a straight tube endpoint from its QDF position and direction.
 pub fn compute_tube_endpoint(pos: Value, dir: Value, length_cm: f64) -> Result<Value, String> {
     let direction = tuple4(&dir, "dir")?;
     compute_tube_endpoint_json(&pos, direction, length_cm)
 }
 
-/// Port of `computeCurvedEndpoint` (`src/utils/types.ts:120`).
+/// Computes a curved tube endpoint from its QDF geometry.
 pub fn compute_curved_endpoint(
     pos: Value,
     dir: Value,
@@ -1122,7 +1121,7 @@ pub fn compute_curved_endpoint(
     compute_curved_endpoint_json(&pos, direction, curve_end, radius_cm)
 }
 
-/// Port of `tubeFarConnector` (`src/utils/types.ts:142`).
+/// Computes the far connector position for a tube.
 pub fn tube_far_connector(t: Value) -> Result<Value, String> {
     Ok(point_value(tube_endpoint(&t)?))
 }

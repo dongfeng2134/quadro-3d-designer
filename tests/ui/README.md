@@ -1,11 +1,9 @@
-# QUADRO browser UI parity
+# QUADRO Rust browser UI regression
 
-This directory is the visual and interaction acceptance baseline for replacing
-the React/Three.js frontend with the Rust/WASM frontend.
-
-`rust-anything` verifies domain functions and CLI behavior. It does not compare
-the browser UI. A migration unit is complete only when its applicable
-`rust-anything` gate and the matching UI scenarios pass.
+This directory contains the fixed visual and interaction acceptance baseline
+for the Rust/WASM frontend. The old React/Three.js product implementation is
+not present in this branch; the committed screenshots and state files remain
+as immutable regression fixtures.
 
 ## Fixed baseline
 
@@ -15,8 +13,8 @@ The reference screenshots were captured from commit `7b7c6cc`:
 | --- | --- | --- | --- |
 | `desktop-empty` | 1440×900 | empty design | `baseline/desktop-empty.png` |
 | `mobile-empty` | 390×844 | empty design | `baseline/mobile-empty.png` |
-| `desktop-a0128` | 1440×900 | `A0128.qdf` | `baseline/desktop-a0128.png` |
-| `mobile-a0128` | 390×844 | `A0128.qdf` | `baseline/mobile-a0128.png` |
+| `desktop-a0128` | 1440×900 | `baseline/desktop-a0128.state.json` | `baseline/desktop-a0128.png` |
+| `mobile-a0128` | 390×844 | `baseline/desktop-a0128.state.json` | `baseline/mobile-a0128.png` |
 | `desktop-rich` | 1440×900 | `fixtures/rich.json` | `baseline/desktop-rich.png` |
 | `mobile-rich` | 390×844 | `fixtures/rich.json` | `baseline/mobile-rich.png` |
 
@@ -80,36 +78,33 @@ identity.
 
 ## Capture and compare
 
-For the TypeScript baseline, let the harness own a temporary Vite server:
+Serve `rust/quadro-web/dist/` on a local HTTP origin, or use the all-in-one
+runner which builds and serves it automatically:
+
+```sh
+pnpm test:rust-ui
+```
+
+Run the comparison directly against an existing server:
 
 ```sh
 node scripts/ui/ui-parity.mjs compare \
-  --serve \
-  --url http://127.0.0.1:5173 \
+  --url http://127.0.0.1:8000 \
   --baseline tests/ui/baseline \
-  --out tests/ui/actual
+  --out tests/ui/actual-rust
 ```
 
-For the Rust/WASM build, serve the generated static package on the same kind
-of local HTTP origin and omit `--serve`.
-
-Capture the current app to a new output directory:
+For a new diagnostic capture:
 
 ```sh
 node scripts/ui/ui-parity.mjs capture \
-  --url http://127.0.0.1:5173 \
-  --out tests/ui/actual \
-  --serve
+  --url http://127.0.0.1:8000 \
+  --out tests/ui/actual-rust
 ```
 
-Compare the current app against the committed baseline:
-
-```sh
-node scripts/ui/ui-parity.mjs compare \
-  --url http://127.0.0.1:5173 \
-  --baseline tests/ui/baseline \
-  --out tests/ui/actual
-```
+The parity script launches Playwright Chromium in the new headless mode so it
+uses the same WebGPU path as the committed captures. Legacy headless shell
+falls back to WebGL and changes grid edge coverage.
 
 Use `--scenario desktop-a0128` to restrict a run. The harness writes:
 
@@ -154,10 +149,9 @@ viewports.
 11. File behavior: JSON round-trip preserves every object; QDF round-trip
     preserves straight tubes/connectors and reports curved, panel, slide,
     corner and bridge loss rules.
-12. Autosave: reload restores the design and controls. The static package also
-    honors the baseline `?preview=1` read-only guard and does not overwrite
-    storage; live file watching belongs to the legacy Vite development tool and
-    is excluded from the product package by ADR-008.
+12. Persistence: reload restores the design, color and tube length. The static
+    package honors the `?preview=1` read-only guard and does not overwrite
+    storage.
 13. Error states: malformed JSON, invalid file selection, unsupported shape,
     empty selection and bridge validation.
 14. Responsive layout: toolbar, canvas and parts list remain reachable
@@ -194,6 +188,13 @@ repaired, cached, and arrows anchor at the clicked connector. It fails
 immediately on WASM panic or page errors. It does not activate hidden
 accessibility controls or inject reducer actions.
 
+The all-in-one regression entry builds the package, starts an ephemeral static
+server and runs every suite below sequentially:
+
+```sh
+pnpm test:rust-ui
+```
+
 Run the reducer integration regression against the static Rust package:
 
 ```sh
@@ -204,6 +205,16 @@ It starts from visible canvas clicks, then uses direct actions for several
 multi-step reducer/domain flows such as protected-boundary deletion. This is
 state-transition coverage, not proof that a visible control is clickable;
 `rust-ui-clicks.mjs` is the UI click gate.
+
+Run the additional regression gaps:
+
+```sh
+node scripts/ui/rust-regressions.mjs http://127.0.0.1:8000
+```
+
+It covers Delete/Backspace/Undo/Redo/Escape, malformed import errors and state
+preservation, real QDF import, reload persistence, full-fidelity JSON and QDF
+exports, language switching, and the functional accessibility mirror.
 
 Run the marquee/gizmo/camera interaction regression:
 

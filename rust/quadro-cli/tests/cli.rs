@@ -84,8 +84,8 @@ fn small_design() -> Value {
 }
 
 #[test]
-fn inspect_brief_reads_the_reference_qdf() {
-    let qdf = repository_root().join("A0128.qdf");
+fn inspect_brief_reads_the_fixture_qdf() {
+    let qdf = repository_root().join("tests/ui/fixtures/a0128.qdf");
     let output = run(&["inspect", &qdf.to_string_lossy(), "--brief"]);
     assert!(output.status.success(), "{output:?}");
     let json: Value = serde_json::from_slice(&output.stdout).expect("inspect JSON");

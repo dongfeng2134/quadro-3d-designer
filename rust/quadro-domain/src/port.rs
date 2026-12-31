@@ -1,7 +1,7 @@
-//! Rust port of `migration/domainAdapter.ts`.
+//! QUADRO editor reducer and history.
 //!
-//! The JSON boundary mirrors the React reducer while the Rust-facing model is
-//! typed. Geometry delegates to the already-gated `quadro-core` crate.
+//! The JSON boundary serves the browser and file tools while internal state is
+//! typed. Geometry delegates to `quadro-core`.
 
 #![forbid(unsafe_code)]
 
@@ -1598,12 +1598,12 @@ fn initial_state_model() -> State {
     }
 }
 
-/// Port of `initialState` (`migration/domainAdapter.ts:9`).
+/// Creates the initial empty editor state.
 pub fn initial_state() -> Result<Value, String> {
     state_to_value(&initial_state_model())
 }
 
-/// Port of `reduceDesignStateJson` (`migration/domainAdapter.ts:13`).
+/// Applies one editor action to a JSON state value.
 pub fn reduce_design_state_json(
     state: Value,
     action: Value,

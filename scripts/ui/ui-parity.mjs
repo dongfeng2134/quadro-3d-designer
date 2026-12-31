@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { chromium } from '@playwright/test'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const manifestPath = resolve(repoRoot, 'tests/ui/manifest.json')
-const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+const manifest = JSON.parse(
+  readFileSync(resolve(repoRoot, 'tests/ui/manifest.json'), 'utf8'),
+)
 
 function parseArgs(argv) {
   const [mode = 'compare', ...rest] = argv
@@ -15,10 +17,8 @@ function parseArgs(argv) {
     mode,
     url: 'http://127.0.0.1:5173',
     baseline: 'tests/ui/baseline',
-    out: 'tests/ui/actual',
+    out: 'tests/ui/actual-rust',
     scenario: null,
-    session: `quadro-ui-${process.pid}`,
-    serve: false,
   }
   for (let index = 0; index < rest.length; index++) {
     const key = rest[index]
@@ -26,14 +26,9 @@ function parseArgs(argv) {
     if (!key.startsWith('--')) throw new Error(`invalid argument: ${key}`)
     const name = key.slice(2)
     if (!(name in options)) throw new Error(`unknown option: ${key}`)
-    const flag = ['serve'].includes(name)
-    if (flag) {
-      options[name] = true
-    } else {
-      if (value === undefined) throw new Error(`missing value for ${key}`)
-      options[name] = value
-      index++
-    }
+    if (value === undefined) throw new Error(`missing value for ${key}`)
+    options[name] = value
+    index++
   }
   if (!['capture', 'compare'].includes(options.mode)) {
     throw new Error('mode must be capture or compare')
@@ -52,167 +47,54 @@ async function waitForHttp(url, timeoutMs = 15000) {
     } catch (error) {
       lastError = error
     }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 200))
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 100))
   }
   throw new Error(`server did not become ready at ${url}: ${lastError?.message ?? 'timeout'}`)
 }
 
-function agentBinary() {
-  if (process.platform !== 'win32') return 'agent-browser'
-  const packageRoot = join(process.env.APPDATA ?? '', 'npm', 'node_modules', 'agent-browser', 'bin')
-  for (const name of ['agent-browser-win32-x64.exe', 'agent-browser-win32-arm64.exe']) {
-    const candidate = join(packageRoot, name)
-    if (existsSync(candidate)) return candidate
-  }
-  throw new Error('agent-browser native executable not found; install or repair agent-browser')
-}
-
-function runAgent(session, args, { allowFailure = false, input = undefined } = {}) {
-  const result = spawnSync(agentBinary(), ['--session', session, ...args], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    input,
-    maxBuffer: 16 * 1024 * 1024,
-  })
-  if (result.error) throw result.error
-  if (result.status !== 0 && !allowFailure) {
-    throw new Error(
-      `agent-browser ${args.join(' ')} failed (${result.status})\n${result.stdout}\n${result.stderr}`,
-    )
-  }
-  return result
-}
-
-function runAgentQuiet(session, args, { allowFailure = false } = {}) {
-  const result = spawnSync(agentBinary(), ['--session', session, ...args], {
-    cwd: repoRoot,
-    stdio: 'ignore',
-  })
-  if (result.error) throw result.error
-  if (result.status !== 0 && !allowFailure) {
-    throw new Error(`agent-browser ${args.join(' ')} failed (${result.status})`)
-  }
-  return result
-}
-
-function agentJson(session, args) {
-  const result = runAgent(session, ['--json', ...args])
-  const parsed = JSON.parse(result.stdout)
-  if (!parsed.success) {
-    throw new Error(parsed.error?.message ?? `agent-browser failed: ${args.join(' ')}`)
-  }
-  return parsed.data
-}
-
 function fixtureState(fixture) {
   if (fixture.kind === 'empty') return null
-  if (fixture.kind === 'json') {
-    return readFileSync(resolve(repoRoot, fixture.path), 'utf8')
+  const raw = readFileSync(resolve(repoRoot, fixture.path), 'utf8')
+  if (fixture.kind === 'json') return raw
+  if (fixture.kind === 'saved-json') {
+    const saved = JSON.parse(raw).saved
+    if (!saved) throw new Error(`${fixture.path} does not contain a saved state`)
+    return JSON.stringify(saved)
   }
-  if (fixture.kind !== 'qdf') {
-    throw new Error(`unsupported fixture kind: ${fixture.kind}`)
-  }
-  const fixturePath = resolve(repoRoot, fixture.path)
-  const source = `
-    import { readFileSync } from 'node:fs';
-    import { parseQDF } from './src/utils/qdfParser.ts';
-    const design = parseQDF(readFileSync(process.argv[1], 'utf8'));
-    process.stdout.write(JSON.stringify({
-      design,
-      selectedColor: 'random',
-      selectedLength: 35
-    }));
-  `
-  const result = spawnSync(
-    process.execPath,
-    ['--import', 'tsx', '--input-type=module', '--eval', source, fixturePath],
-    {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      maxBuffer: 8 * 1024 * 1024,
-    },
-  )
-  if (result.error) throw result.error
-  if (result.status !== 0) {
-    throw new Error(`fixture conversion failed:\n${result.stdout}\n${result.stderr}`)
-  }
-  return result.stdout
+  throw new Error(`unsupported fixture kind: ${fixture.kind}`)
 }
 
-function loadStorage(session, fixture) {
-  runAgentQuiet(session, ['storage', 'local', 'clear'])
-  const state = fixtureState(fixture)
-  if (state !== null) {
-    const chunkSize = 3000
-    const chunks = []
-    for (let at = 0; at < state.length; at += chunkSize) {
-      chunks.push(state.slice(at, at + chunkSize))
-    }
-    for (const [index, chunk] of chunks.entries()) {
-      runAgentQuiet(session, [
-        'eval',
-        `localStorage.setItem('__quadro_fixture_${index}', ${JSON.stringify(chunk)})`,
-      ])
-    }
-    runAgentQuiet(session, [
-      'eval',
-      `(() => {
-        let value = '';
-        for (let i = 0; i < ${chunks.length}; i++) {
-          value += localStorage.getItem('__quadro_fixture_' + i) || '';
-          localStorage.removeItem('__quadro_fixture_' + i);
-        }
-        localStorage.setItem(${JSON.stringify(manifest.storageKey)}, value);
-        return value.length;
-      })()`,
-    ])
-  }
-  runAgentQuiet(session, ['eval', "location.reload(); 'reloaded'"])
-  waitForApp(session)
+function scenarioDirectory(root) {
+  const absolute = resolve(repoRoot, root)
+  mkdirSync(absolute, { recursive: true })
+  return absolute
 }
 
-function waitForApp(session, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const state = agentJson(session, [
-      'eval',
-      `({
-        ready: document.readyState,
-        canvas: document.querySelectorAll('canvas').length,
-        saved: localStorage.getItem(${JSON.stringify(manifest.storageKey)}) !== null,
-        testState: window.__QUADRO_TEST_STATE__ !== undefined
-      })`,
-    ]).result
-    if (state.ready === 'complete' && state.canvas > 0 && (state.saved || state.testState)) {
-      return
+async function stateProbe(page) {
+  return page.evaluate(() => {
+    const raw = localStorage.getItem('quadro-autosave')
+    let saved = null
+    try {
+      saved = raw ? JSON.parse(raw) : null
+    } catch {
+      saved = null
     }
-    runAgentQuiet(session, ['wait', '250'])
-  }
-  throw new Error('application did not become ready: canvas and persisted/test state were not found')
-}
-
-function stateProbe(session) {
-  const script = `(() => {
-    const raw = localStorage.getItem(${JSON.stringify(manifest.storageKey)});
-    let saved = null;
-    try { saved = raw ? JSON.parse(raw) : null; } catch { saved = null; }
     return {
       title: document.title,
       viewport: { width: innerWidth, height: innerHeight },
       canvasCount: document.querySelectorAll('canvas').length,
       buttonCount: document.querySelectorAll('button').length,
       a11yInteractiveCount: document.querySelectorAll(
-        '#quadro-a11y button, #quadro-a11y input, #quadro-a11y [role="button"]'
+        '#quadro-a11y button, #quadro-a11y input, #quadro-a11y [role="button"]',
       ).length,
       bodyScroll: {
         width: document.body.scrollWidth,
-        height: document.body.scrollHeight
+        height: document.body.scrollHeight,
       },
       saved,
-      testState: window.__QUADRO_TEST_STATE__ ?? null
-    };
-  })()`
-  return agentJson(session, ['eval', script]).result
+      testState: window.__QUADRO_TEST_STATE__ ?? null,
+    }
+  })
 }
 
 function validateState(scenario, state) {
@@ -226,10 +108,12 @@ function validateState(scenario, state) {
   }
   if (
     expected.minimumA11yInteractiveCount !== undefined
-    && Math.max(state.buttonCount, state.a11yInteractiveCount) < expected.minimumA11yInteractiveCount
+    && Math.max(state.buttonCount, state.a11yInteractiveCount)
+      < expected.minimumA11yInteractiveCount
   ) {
     failures.push(
-      `accessible interactive count: expected at least ${expected.minimumA11yInteractiveCount}, got ${Math.max(state.buttonCount, state.a11yInteractiveCount)}`,
+      `accessible interactive count: expected at least ${expected.minimumA11yInteractiveCount}, `
+      + `got ${Math.max(state.buttonCount, state.a11yInteractiveCount)}`,
     )
   }
   const design = state.saved?.design ?? state.testState?.design
@@ -245,38 +129,64 @@ function validateState(scenario, state) {
   return failures
 }
 
-function scenarioDirectory(root) {
-  const absolute = resolve(repoRoot, root)
-  mkdirSync(absolute, { recursive: true })
-  return absolute
-}
-
-function captureScenario(session, url, scenario, outDir) {
+async function captureScenario(browser, url, scenario, outDir) {
   const viewport = manifest.viewports[scenario.viewport]
   if (!viewport) throw new Error(`unknown viewport: ${scenario.viewport}`)
   const fixture = manifest.fixtures[scenario.fixture]
   if (!fixture) throw new Error(`unknown fixture: ${scenario.fixture}`)
+  const saved = fixtureState(fixture)
 
-  console.log(`[ui] ${scenario.id}: set viewport ${viewport.width}x${viewport.height}`)
-  runAgentQuiet(session, ['set', 'viewport', String(viewport.width), String(viewport.height)])
-  console.log(`[ui] ${scenario.id}: open ${url}`)
-  runAgentQuiet(session, ['open', url])
-  console.log(`[ui] ${scenario.id}: load fixture ${scenario.fixture}`)
-  loadStorage(session, fixture)
+  console.log(`[ui] ${scenario.id}: open ${viewport.width}x${viewport.height}`)
+  const context = await browser.newContext({ viewport })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(({ saved, key }) => {
+    localStorage.setItem('quadro-lang', 'zh')
+    if (saved === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, saved)
+  }, { saved, key: manifest.storageKey })
+  await page.goto(url)
+  await page.waitForFunction(() => window.__QUADRO_TEST_STATE__?.controls?.viewport, {
+    timeout: 30000,
+  })
+  await page.waitForFunction(() => {
+    const app = window.__QUADRO_TEST_STATE__
+    const viewport = app.controls.viewport
+    const signature = [
+      viewport.left,
+      viewport.top,
+      viewport.right,
+      viewport.bottom,
+      app.pixelsPerPoint,
+    ].join('|')
+    if (window.__QUADRO_STABLE_VIEWPORT__ === signature) return true
+    window.__QUADRO_STABLE_VIEWPORT__ = signature
+    return false
+  }, null, { polling: 100, timeout: 30000 })
+  await page.waitForTimeout(300)
 
-  console.log(`[ui] ${scenario.id}: capture screenshot and state`)
   const screenshot = resolve(outDir, scenario.file)
-  runAgentQuiet(session, ['screenshot', screenshot])
-  const state = stateProbe(session)
-  writeFileSync(resolve(outDir, scenario.id + '.state.json'), JSON.stringify(state, null, 2) + '\n')
-  const aria = runAgent(session, ['snapshot', '-i']).stdout
-  writeFileSync(resolve(outDir, scenario.id + '.aria.txt'), aria)
-
+  await page.screenshot({ path: screenshot })
+  const state = await stateProbe(page)
+  writeFileSync(
+    resolve(outDir, `${scenario.id}.state.json`),
+    `${JSON.stringify(state, null, 2)}\n`,
+  )
+  let aria = ''
+  try {
+    aria = await page.locator('body').ariaSnapshot()
+  } catch {
+    aria = await page.locator('#quadro-a11y').innerText().catch(() => '')
+  }
+  writeFileSync(resolve(outDir, `${scenario.id}.aria.txt`), `${aria}\n`)
   const failures = validateState(scenario, state)
+  if (errors.length > 0) failures.push(`page errors: ${errors.join('; ')}`)
+  await context.close()
   return { scenario, screenshot, state, failures }
 }
 
-function compareScenario(session, scenario, capture, baselineDir, outDir) {
+function compareScenario(scenario, capture, baselineDir, outDir) {
   const baseline = resolve(baselineDir, scenario.file)
   if (!existsSync(baseline)) {
     return {
@@ -285,12 +195,11 @@ function compareScenario(session, scenario, capture, baselineDir, outDir) {
       failures: [`baseline screenshot is missing: ${baseline}`],
     }
   }
-  const diffPath = resolve(outDir, scenario.id + '.diff.png')
-  const imageDiff = resolve(repoRoot, 'scripts/ui/image_diff.py')
+  const diffPath = resolve(outDir, `${scenario.id}.diff.png`)
   const result = spawnSync(
     process.env.PYTHON ?? 'python',
     [
-      imageDiff,
+      resolve(repoRoot, 'scripts/ui/image_diff.py'),
       baseline,
       capture.screenshot,
       diffPath,
@@ -315,21 +224,20 @@ function compareScenario(session, scenario, capture, baselineDir, outDir) {
   if (diff.dimensionMismatch) failures.push('screenshot dimensions differ')
   if (mismatchPercent > scenario.maxMismatchPercent) {
     failures.push(
-      `pixel mismatch ${mismatchPercent.toFixed(4)}% exceeds ${scenario.maxMismatchPercent}%`,
+      `pixel mismatch ${mismatchPercent.toFixed(4)}% `
+      + `exceeds ${scenario.maxMismatchPercent}%`,
     )
   }
-  const regionFailures = []
   const regionMismatches = {}
-  for (const [name, result] of Object.entries(diff.regions ?? {})) {
+  for (const [name, region] of Object.entries(diff.regions ?? {})) {
     const budget = scenario.regionMismatchMaximums?.[name]
-    regionMismatches[name] = result.mismatchPercentage
-    if (budget !== undefined && result.mismatchPercentage > budget) {
-      regionFailures.push(
-        `${name} mismatch ${result.mismatchPercentage.toFixed(4)}% exceeds ${budget}%`,
+    regionMismatches[name] = region.mismatchPercentage
+    if (budget !== undefined && region.mismatchPercentage > budget) {
+      failures.push(
+        `${name} mismatch ${region.mismatchPercentage.toFixed(4)}% exceeds ${budget}%`,
       )
     }
   }
-  failures.push(...regionFailures)
   return {
     id: scenario.id,
     pass: failures.length === 0,
@@ -344,56 +252,34 @@ function compareScenario(session, scenario, capture, baselineDir, outDir) {
 
 const options = parseArgs(process.argv.slice(2))
 const scenarios = options.scenario
-  ? manifest.scenarios.filter((scenario) => scenario.id === options.scenario)
+  ? manifest.scenarios.filter(scenario => scenario.id === options.scenario)
   : manifest.scenarios
 if (scenarios.length === 0) throw new Error(`unknown scenario: ${options.scenario}`)
 
 const outDir = scenarioDirectory(options.out)
 const baselineDir = scenarioDirectory(options.baseline)
+await waitForHttp(options.url)
+// The new headless Chromium mode exposes the same WebGPU backend as the
+// committed reference captures. The legacy headless shell silently falls back
+// to WebGL and changes grid edge coverage.
+const browser = await chromium.launch({ headless: true, channel: 'chromium' })
 const results = []
-let closed = false
-let serverProcess
-
-if (options.serve) {
-  const parsedUrl = new URL(options.url)
-  const vite = resolve(repoRoot, 'node_modules/vite/bin/vite.js')
-  serverProcess = spawn(
-    process.execPath,
-    [
-      vite,
-      '--host',
-      parsedUrl.hostname,
-      '--port',
-      parsedUrl.port || '5173',
-      '--strictPort',
-    ],
-    {
-      cwd: repoRoot,
-      stdio: 'ignore',
-      windowsHide: true,
-    },
-  )
-}
-
 try {
-  await waitForHttp(options.url)
   for (const scenario of scenarios) {
-    const capture = captureScenario(options.session, options.url, scenario, outDir)
-    if (options.mode === 'capture') {
-      results.push({
-        id: scenario.id,
-        pass: capture.failures.length === 0,
-        failures: capture.failures,
-        screenshot: capture.screenshot,
-      })
-    } else {
-      results.push(compareScenario(options.session, scenario, capture, baselineDir, outDir))
-    }
+    const capture = await captureScenario(browser, options.url, scenario, outDir)
+    results.push(
+      options.mode === 'capture'
+        ? {
+            id: scenario.id,
+            pass: capture.failures.length === 0,
+            failures: capture.failures,
+            screenshot: capture.screenshot,
+          }
+        : compareScenario(scenario, capture, baselineDir, outDir),
+    )
   }
 } finally {
-  runAgentQuiet(options.session, ['close'], { allowFailure: true })
-  closed = true
-  serverProcess?.kill()
+  await browser.close()
 }
 
 const report = {
@@ -402,10 +288,12 @@ const report = {
   url: options.url,
   generatedAt: new Date().toISOString(),
   scenarios: results,
-  pass: results.every((result) => result.pass),
-  closed,
+  pass: results.every(result => result.pass),
 }
-writeFileSync(resolve(outDir, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+writeFileSync(
+  resolve(outDir, 'report.json'),
+  `${JSON.stringify(report, null, 2)}\n`,
+)
 
 for (const result of results) {
   const detail = result.mismatchPercent === undefined
