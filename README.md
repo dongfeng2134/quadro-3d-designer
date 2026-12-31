@@ -166,6 +166,7 @@ application in real browsers and does not depend on frontend internals.
 ├── tests/ui/
 │   ├── baseline/                Fixed visual and state references
 │   └── fixtures/                Design JSON and QDF test data
+├── AGENTS.md                    Development guide for coding agents
 ├── README.md
 ├── README.zh-CN.md
 └── LICENSE

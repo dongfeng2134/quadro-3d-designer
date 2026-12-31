@@ -147,6 +147,7 @@ Agent 技能规定了安全的编辑流程：先读取稳定的对象 ID，默�
 ├── tests/ui/
 │   ├── baseline/                固定的视觉与状态参考
 │   └── fixtures/                Design JSON 和 QDF 测试数据
+├── AGENTS.md                    Coding Agent 开发指南
 ├── README.md
 ├── README.zh-CN.md
 └── LICENSE
