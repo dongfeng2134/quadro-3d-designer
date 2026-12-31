@@ -33,6 +33,7 @@ fn build() -> Result<(), String> {
     let status = Command::new("cargo")
         .args([
             "build",
+            "--locked",
             "--manifest-path",
             &web.join("Cargo.toml").to_string_lossy(),
             "--target",
@@ -107,6 +108,20 @@ fn test() -> Result<(), String> {
         "cargo",
         &[
             "clippy",
+            "--locked",
+            "--manifest-path",
+            "quadro-web/Cargo.toml",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    run_process(
+        "cargo",
+        &[
+            "clippy",
+            "--locked",
             "--manifest-path",
             "quadro-web/Cargo.toml",
             "--target",
@@ -123,11 +138,13 @@ fn test() -> Result<(), String> {
         "quadro-engine",
         "quadro-cli",
         "quadro-ui-tests",
+        "xtask",
     ] {
         run_process(
             "cargo",
             &[
                 "clippy",
+                "--locked",
                 "--manifest-path",
                 &format!("{crate_name}/Cargo.toml"),
                 "--all-targets",
@@ -142,11 +159,13 @@ fn test() -> Result<(), String> {
         "quadro-domain",
         "quadro-engine",
         "quadro-cli",
+        "xtask",
     ] {
         run_process(
             "cargo",
             &[
                 "test",
+                "--locked",
                 "--manifest-path",
                 &format!("{crate_name}/Cargo.toml"),
             ],
@@ -154,13 +173,20 @@ fn test() -> Result<(), String> {
     }
     run_process(
         "cargo",
-        &["test", "--manifest-path", "quadro-web/Cargo.toml", "--lib"],
+        &[
+            "test",
+            "--locked",
+            "--manifest-path",
+            "quadro-web/Cargo.toml",
+            "--lib",
+        ],
     )?;
     build()?;
     run_process(
         "cargo",
         &[
             "run",
+            "--locked",
             "--manifest-path",
             "quadro-ui-tests/Cargo.toml",
             "--",

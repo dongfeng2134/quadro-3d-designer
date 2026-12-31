@@ -15,8 +15,6 @@ crate-type = ["cdylib", "rlib"]
 bytemuck = { version = "1", features = ["derive"] }
 egui = "0.38.1"
 glam = "0.34"
-quadro-core = { path = "../quadro-core" }
-quadro-engine = { path = "../quadro-engine" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 
@@ -24,6 +22,8 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "
 eframe = { version = "0.38.1", default-features = false, features = ["wgpu"] }
 egui-wgpu = { version = "0.38.1", default-features = false }
 js-sys = "0.3"
+quadro-core = { path = "../quadro-core" }
+quadro-engine = { path = "../quadro-engine" }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [

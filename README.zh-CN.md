@@ -51,7 +51,7 @@ cargo run --manifest-path rust/quadro-ui-tests/Cargo.toml -- serve
 cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-`test` 命令执行格式检查、WASM clippy、全部 Rust 单元/集成测试（含 core 的
+`test` 命令执行格式检查、本机与 WASM clippy、全部 Rust 单元/集成测试（含 core 的
 3,779 条及 domain 的 258 条记录用例），随后构建静态包、启动 Rust HTTP 服务并
 依次执行全部浏览器回归：
 
@@ -68,6 +68,22 @@ Rust CLI 安装：
 cargo install ferridriver-cli
 ferridriver install chromium firefox webkit
 ```
+
+## CI 与发布
+
+每次分支 push 和 pull request 都会执行格式检查、本机与 WASM Clippy、锁定依赖
+安全审计、Linux/Windows/macOS 原生单元与集成测试，以及 Linux 上的
+Chromium/Firefox/WebKit 完整浏览器回归。
+
+推送 `v<包版本>` 格式的 tag 时，会先执行同一套完整门禁，再构建平台无关的浏览器
+静态包和以下 CLI 二进制：
+
+- Linux x86_64 与 ARM64；
+- Windows x86_64；
+- macOS x86_64 与 Apple Silicon。
+
+工作流会把这些归档和 `SHA256SUMS.txt` 发布到 GitHub Release。tag 版本必须与五个
+产品 crate 的 `Cargo.toml` 版本一致。
 
 ## CLI
 

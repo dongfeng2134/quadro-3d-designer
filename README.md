@@ -55,9 +55,10 @@ Open the URL printed by the Rust static server. The final static package is
 cargo run --manifest-path rust/xtask/Cargo.toml -- test
 ```
 
-The `test` command runs formatting, WASM clippy, every Rust unit/integration
-test (including all 3,779 core and 258 domain recorded cases), builds the
-static package, starts a Rust HTTP server and runs every browser suite:
+The `test` command runs formatting, native and WASM clippy, every Rust
+unit/integration test (including all 3,779 core and 258 domain recorded
+cases), builds the static package, starts a Rust HTTP server and runs every
+browser suite:
 
 - visible canvas controls, files, creation/editing, parts list, mobile and DPR
 - reducer integration and persisted/read-only behavior
@@ -72,6 +73,22 @@ binaries are not already present, install them with the Rust ferridriver CLI:
 cargo install ferridriver-cli
 ferridriver install chromium firefox webkit
 ```
+
+## CI and releases
+
+Every branch push and pull request runs formatting, native and WASM Clippy,
+locked-dependency auditing, unit/integration tests on Linux, Windows and
+macOS, and the complete Chromium/Firefox/WebKit regression on Linux.
+
+Pushing a tag in the form `v<package-version>` first runs the same full gate,
+then builds the platform-independent browser package and CLI binaries for:
+
+- Linux x86_64 and ARM64;
+- Windows x86_64;
+- macOS x86_64 and Apple Silicon.
+
+The workflow publishes archives and `SHA256SUMS.txt` as GitHub Release assets.
+The release tag must match the version in the five product `Cargo.toml` files.
 
 ## CLI
 

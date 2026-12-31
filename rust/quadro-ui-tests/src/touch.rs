@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use chromiumoxide::{
     Browser, Command, Method,
     browser::BrowserConfig,
@@ -42,43 +42,59 @@ fn touch_design() -> Value {
 }
 
 fn browser_binary() -> Result<PathBuf> {
-    if let Ok(path) = std::env::var("QUADRO_CHROMIUM") {
-        let path = PathBuf::from(path);
-        if path.is_file() {
-            return Ok(path);
+    for variable in ["QUADRO_CHROMIUM", "CHROMIUM_PATH"] {
+        if let Ok(path) = std::env::var(variable)
+            && PathBuf::from(&path).is_file()
+        {
+            return Ok(PathBuf::from(path));
         }
     }
     for variable in ["PROGRAMFILES", "PROGRAMFILES(X86)"] {
         if let Some(root) = std::env::var_os(variable) {
-            let root = PathBuf::from(root);
             for relative in [
                 "Google/Chrome/Application/chrome.exe",
                 "Microsoft/Edge/Application/msedge.exe",
             ] {
-                let path = root.join(relative);
+                let path = PathBuf::from(&root).join(relative);
                 if path.is_file() {
                     return Ok(path);
                 }
             }
         }
     }
-    let local = std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA")?;
-    let cache = PathBuf::from(local).join("ms-playwright");
-    let mut candidates = std::fs::read_dir(&cache)?
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("chromium-"))
-        .map(|entry| {
-            let path = entry.path().join("chrome-win64").join("chrome.exe");
-            (entry.file_name(), path)
-        })
-        .filter(|(_, path)| path.is_file())
-        .collect::<Vec<_>>();
-    candidates.sort_by(|left, right| right.0.cmp(&left.0));
-    candidates
-        .into_iter()
-        .next()
-        .map(|(_, path)| path)
-        .context("Chromium executable not found; set QUADRO_CHROMIUM")
+
+    let candidates: &[PathBuf] = if cfg!(windows) {
+        &[
+            PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+            PathBuf::from(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+            PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+            PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+        ]
+    } else if cfg!(target_os = "macos") {
+        &[
+            PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            PathBuf::from("/Applications/Chromium.app/Contents/MacOS/Chromium"),
+        ]
+    } else {
+        &[
+            PathBuf::from("/usr/bin/google-chrome"),
+            PathBuf::from("/usr/bin/google-chrome-stable"),
+            PathBuf::from("/usr/bin/chromium"),
+            PathBuf::from("/usr/bin/chromium-browser"),
+        ]
+    };
+    if let Some(path) = candidates.iter().find(|path| path.is_file()) {
+        return Ok(path.clone());
+    }
+
+    if let Some(path) = ferridriver::install::BrowserInstaller::new().find_installed_chromium() {
+        let path = PathBuf::from(path);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+
+    bail!("Chromium executable not found; install it with ferridriver or set QUADRO_CHROMIUM")
 }
 
 async fn state(page: &chromiumoxide::Page) -> Result<Value> {

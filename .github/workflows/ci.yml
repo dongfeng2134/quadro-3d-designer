@@ -1,0 +1,167 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
+  RUST_TOOLCHAIN: 1.97.0
+
+jobs:
+  static:
+    name: Format, Clippy and dependency audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ github.workspace }}/rust/target
+          key: ${{ runner.os }}-cargo-static-${{ hashFiles('rust/**/Cargo.lock', 'rust/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-static-
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          for manifest in \
+            rust/quadro-core/Cargo.toml \
+            rust/quadro-domain/Cargo.toml \
+            rust/quadro-engine/Cargo.toml \
+            rust/quadro-web/Cargo.toml \
+            rust/quadro-cli/Cargo.toml \
+            rust/quadro-ui-tests/Cargo.toml \
+            rust/xtask/Cargo.toml
+          do
+            cargo fmt --manifest-path "$manifest" -- --check
+          done
+
+      - name: Clippy native targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for manifest in \
+            rust/quadro-core/Cargo.toml \
+            rust/quadro-domain/Cargo.toml \
+            rust/quadro-engine/Cargo.toml \
+            rust/quadro-web/Cargo.toml \
+            rust/quadro-cli/Cargo.toml \
+            rust/quadro-ui-tests/Cargo.toml \
+            rust/xtask/Cargo.toml
+          do
+            cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
+          done
+
+      - name: Clippy WASM target
+        run: cargo clippy --locked --manifest-path rust/quadro-web/Cargo.toml --target wasm32-unknown-unknown --all-targets -- -D warnings
+
+      - name: Install RustSec audit
+        run: cargo install cargo-audit --version 0.23.0 --locked
+
+      - name: Audit locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for lock in rust/*/Cargo.lock
+          do
+            cargo audit --file "$lock"
+          done
+
+  native-tests:
+    name: Native tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - windows-2022
+          - macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ github.workspace }}/rust/target
+          key: ${{ runner.os }}-cargo-tests-${{ hashFiles('rust/**/Cargo.lock', 'rust/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-tests-
+
+      - name: Test quadro-core
+        run: cargo test --locked --manifest-path rust/quadro-core/Cargo.toml
+
+      - name: Test quadro-domain
+        run: cargo test --locked --manifest-path rust/quadro-domain/Cargo.toml
+
+      - name: Test quadro-engine
+        run: cargo test --locked --manifest-path rust/quadro-engine/Cargo.toml
+
+      - name: Test quadro-web
+        run: cargo test --locked --manifest-path rust/quadro-web/Cargo.toml --lib
+
+      - name: Test quadro-cli
+        run: cargo test --locked --manifest-path rust/quadro-cli/Cargo.toml
+
+  browser-regression:
+    name: Rust browser regression (Chromium, Firefox and WebKit)
+    needs: static
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ github.workspace }}/rust/target
+          key: ${{ runner.os }}-cargo-browser-${{ hashFiles('rust/**/Cargo.lock', 'rust/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-browser-
+
+      - name: Install wasm-bindgen
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+
+      - name: Install ferridriver
+        run: cargo install ferridriver-cli --version 0.9.0 --locked
+
+      - name: Install test browsers and system libraries
+        run: ferridriver install --with-deps chromium firefox webkit
+
+      - name: Run complete Rust verification entry
+        run: cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test
+
