@@ -128,7 +128,7 @@ jobs:
   browser-regression:
     name: Rust browser regression (Chromium, Firefox and WebKit)
     needs: static
-    runs-on: ubuntu-24.04
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
@@ -151,21 +151,23 @@ jobs:
         run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
 
       - name: Install ferridriver
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/ferridriver-0.9.0-x86_64-unknown-linux-musl.tar.gz"
-          curl --fail --location --silent --show-error \
-            --output "$archive" \
-            https://github.com/ferri-land/ferridriver/releases/download/v0.9.0/ferridriver-0.9.0-x86_64-unknown-linux-musl.tar.gz
-          printf '%s  %s\n' \
-            290f3bfe006eb249ce2725c24c38796eca48cb52d2cdb487b0ed090f19911776 \
-            "$archive" | sha256sum --check -
-          tar -xzf "$archive" -C "$RUNNER_TEMP"
-          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'ferridriver-0.9.0-x86_64-pc-windows-msvc.zip'
+          Invoke-WebRequest `
+            -Uri 'https://github.com/ferri-land/ferridriver/releases/download/v0.9.0/ferridriver-0.9.0-x86_64-pc-windows-msvc.zip' `
+            -OutFile $archive
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          $expected = 'aaf2b10908af5408c99e5b0067c7ac55ce6322dbe361cbc0728c57c3b10f043c'
+          if ($actual -ne $expected) {
+            throw "ferridriver SHA-256 mismatch: expected $expected, got $actual"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP -Force
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $env:RUNNER_TEMP -Encoding utf8
 
       - name: Install test browsers and system libraries
-        run: ferridriver install --with-deps chromium firefox webkit
+        run: ferridriver install chromium firefox webkit
 
       - name: Run complete Rust verification entry
         run: cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test

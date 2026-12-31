@@ -282,7 +282,8 @@ Every branch push and pull request runs:
 - formatting, native and WASM Clippy, and `cargo audit` against the workspace
   lockfile;
 - native unit and integration tests on Linux, Windows, and macOS;
-- the complete browser regression on Linux.
+- the complete browser regression on Windows, where the fixed visual reference
+  images are produced.
 
 The release workflow reuses the same verification before building and publishing
 platform artifacts.

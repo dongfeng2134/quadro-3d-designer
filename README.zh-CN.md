@@ -260,7 +260,7 @@ cargo run --locked --manifest-path rust/xtask/Cargo.toml -- test
 
 - 格式检查、本机与 WASM Clippy，以及针对 workspace 锁文件的 `cargo audit`；
 - Linux、Windows 和 macOS 上的原生单元与集成测试；
-- Linux 上的完整浏览器回归。
+- Windows 上的完整浏览器回归，固定视觉参考图在该平台生成。
 
 发布流水线会复用同一套验证，通过后再构建和发布各平台产物。
 

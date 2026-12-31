@@ -207,7 +207,8 @@ Branch pushes and pull requests run:
 
 - formatting, native Clippy, WASM Clippy, and `cargo audit`;
 - native unit/integration tests on Linux, Windows, and macOS;
-- complete Chromium/Firefox/WebKit regression on Linux.
+- complete Chromium/Firefox/WebKit regression on Windows, where the fixed
+  visual reference images are produced.
 
 The release tag must match `workspace.package.version`. A tag such as `v1.0.0`
 runs the same verification and publishes:
